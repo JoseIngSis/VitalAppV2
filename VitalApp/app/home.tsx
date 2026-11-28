@@ -13,7 +13,10 @@ import { getVideoIdForExercise, DAILY_TIPS } from '../constants/exercises';
 import { API_URL } from '../constants/config';
 import { fetchSeguro } from '../utils/api';
 import { inicioDeSemana, metaDiasSemana, META_DIAS_POR_DEFECTO } from '../utils/metas';
-
+import { Tarjeta, TextoTarjeta, Aviso, BotonPrincipal, BotonTexto } from '../components/vital';
+import { Hero, BloquesEstadisticas, PantallaCompleta, Columna } from '../components/hero';
+import { HERO_IMAGENES, HERO_INTERVALO_MS } from '../constants/heroImagenes';
+import { T } from '../constants/tema';
 
 import { avisar, confirmar } from '../utils/dialogos';
 import { textoIntensidad, colorIntensidad } from '../utils/textos';
@@ -610,296 +613,119 @@ export default function HomeScreen() {
       limpiarStorage
     );
   };
+// Acción principal del banner: un solo botón grande, según en qué punto está la persona
+  const accionHero =
+    nivelFuncional === null
+      ? { texto: 'Responder las preguntas', onPress: () => router.push('/valoracion') }
+      : nivelFuncional === 0
+        ? { texto: 'Mi médico ya me autorizó', onPress: () => router.push('/valoracion') }
+        : hayRutinaSegura && !rutinaCompletada
+          ? { texto: ejerciciosHechos > 0 ? 'Continuar mi rutina' : 'Hacer mi rutina de hoy', onPress: iniciarEntrenamiento }
+          : null;
 
   return (
-    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.bg }]}>
-      <StatusBar barStyle={colors.statusBarStyle} backgroundColor={colors.gradientStart} />
-      <ScrollView 
-        style={[styles.container, { backgroundColor: colors.bg }]} 
-        showsVerticalScrollIndicator={true}
-        bounces={true}
-        overScrollMode="always"
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={[styles.scrollContent, { flexGrow: 1, paddingBottom: 120 }]}
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#2563EB']} />
-        }
-      >
-        
-        {/* Header Premium */}
-        <LinearGradient
-          colors={[colors.gradientStart, colors.gradientEnd]}
-          style={styles.headerStats}
-        >
-          <View style={styles.headerTitleRow}>
-             <View>
-               <Text style={styles.headerWelcomeText}>Hola, {nombreUsuario}</Text>
-               <Text style={styles.headerGreetingSub}>Inicia tu jornada de bienestar hoy</Text>
-             </View>
-             <TouchableOpacity onPress={irAPerfil} style={styles.profileAvatar}>
-                <Ionicons name="person" size={24} color="#FFFFFF" />
-             </TouchableOpacity>
-          </View>
+    <PantallaCompleta
+      menu={<MenuInferior />}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#2563EB']} />}
+    >
+      {/* Banner con imágenes que cambian solas (se configuran en constants/heroImagenes.ts) */}
+      <Hero
+        imagenes={HERO_IMAGENES}
+        intervaloMs={HERO_INTERVALO_MS}
+        saludo={`Hola, ${nombreUsuario}`}
+        frase="Tu bienestar, cada día"
+        botonTexto={accionHero?.texto}
+        onBoton={accionHero?.onPress}
+        onPerfil={irAPerfil}
+      />
 
-          <View style={[styles.headerOverlay, { backgroundColor: colors.card }]}>
-            <TouchableOpacity style={styles.statCard} onPress={irAEstadisticas} activeOpacity={0.8}>
-              <View style={[styles.statIconCircle, { backgroundColor: colors.settingIconBg }]}>
-                <Ionicons name="fitness" size={28} color={colors.isDark ? '#60A5FA' : '#1E3A8A'} />
-              </View>
-              <Text style={[styles.statNumber, { color: colors.text }]}>{semana.ejercicios}</Text>
-              <Text style={[styles.statLabel, { color: colors.textSecondary }]} numberOfLines={2}>Ejercicios</Text>
-            </TouchableOpacity>
-            
-            <TouchableOpacity style={styles.statCard} onPress={irAEstadisticas} activeOpacity={0.8}>
-              <View style={[styles.statIconCircle, { backgroundColor: colors.isDark ? '#78350F' : '#FEF3C7' }]}>
-                <FontAwesome5 name="fire" size={24} color={colors.isDark ? '#FBBF24' : '#D97706'} />
-              </View>
-              <Text style={[styles.statNumber, { color: colors.text }]}>{semana.calorias}</Text>
-              <Text style={[styles.statLabel, { color: colors.textSecondary }]} numberOfLines={2}>Calorías</Text>
-            </TouchableOpacity>
-            
-            <TouchableOpacity style={styles.statCard} onPress={irAEstadisticas} activeOpacity={0.8}>
-              <View style={[styles.statIconCircle, { backgroundColor: colors.isDark ? '#064E3B' : '#F0FDF4' }]}>
-                <Ionicons name="time" size={28} color={colors.isDark ? '#34D399' : '#059669'} />
-              </View>
-              <Text style={[styles.statNumber, { color: colors.text }]}>{semana.minutos}</Text>
-              <Text style={[styles.statLabel, { color: colors.textSecondary }]} numberOfLines={2}>Minutos</Text>
-            </TouchableOpacity>
-          </View>
-        </LinearGradient>
+      {/* Tres bloques de color con los números de la semana */}
+      <BloquesEstadisticas
+        onPress={irAEstadisticas}
+        items={[
+          { valor: semana.ejercicios, texto: 'Ejercicios', icono: 'fitness' },
+          { valor: semana.calorias, texto: 'Calorías', icono: 'flame' },
+          { valor: semana.minutos, texto: 'Minutos', icono: 'time' },
+        ]}
+      />
 
-        {/* Tu plan de hoy: lo esencial arriba, con un solo botón grande (accesibilidad) */}
-        <View style={[styles.planHoy, { backgroundColor: colors.card, borderColor: colors.cardBorder }]}>
-          <Text style={[styles.planHoyTitulo, { color: colors.text }]}>Tu plan de hoy</Text>
+      <Columna>
+        <Text style={styles.pie}>Tus números de esta semana</Text>
 
+        {/* Tu plan de hoy */}
+        <Tarjeta titulo="Tu plan de hoy">
           {nivelFuncional === null ? (
-            <>
-              <Text style={[styles.planHoyTexto, { color: colors.text }]}>
-                Aún no conocemos tu nivel. Responde unas preguntas para recomendarte ejercicios seguros.
-              </Text>
-              <TouchableOpacity style={styles.planHoyBoton} onPress={() => router.push('/valoracion')} accessibilityRole="button">
-                <Ionicons name="clipboard-outline" size={30} color="#FFFFFF" />
-                <Text style={styles.planHoyBotonTexto}>Responder las preguntas</Text>
-              </TouchableOpacity>
-            </>
+            <TextoTarjeta suave={false}>
+              Aún no conocemos tu nivel. Responde unas preguntas para recomendarte ejercicios seguros.
+            </TextoTarjeta>
           ) : nivelFuncional === 0 ? (
-            <>
-              <Text style={[styles.planHoyTexto, { color: colors.text }]}>
-                Por tus respuestas, consulta a tu médico antes de hacer ejercicio.
-              </Text>
-              <TouchableOpacity style={[styles.planHoyBoton, styles.planHoyBotonSecundario]} onPress={() => router.push('/valoracion')} accessibilityRole="button">
-                <Ionicons name="refresh" size={28} color="#1E3A8A" />
-                <Text style={[styles.planHoyBotonTexto, { color: '#1E3A8A' }]}>Mi médico ya me autorizó</Text>
-              </TouchableOpacity>
-            </>
+            <TextoTarjeta suave={false}>
+              Por tus respuestas, consulta a tu médico antes de hacer ejercicio. Cuando te autorice, repite la valoración.
+            </TextoTarjeta>
           ) : (
             <>
-              <View style={[styles.planHoyNivel, { backgroundColor: colors.isDark ? '#1E3A8A' : '#EFF6FF' }]}>
-                <Ionicons name="speedometer-outline" size={28} color={colors.isDark ? '#FFFFFF' : '#1E3A8A'} />
+              <View style={styles.nivelCaja}>
+                <Ionicons name="speedometer-outline" size={28} color={T.primarioOscuro} />
                 <View style={{ flex: 1 }}>
-                  <Text style={[styles.planHoyNivelNombre, { color: colors.isDark ? '#FFFFFF' : '#1E3A8A' }]}>
-                    Tu nivel: {NIVEL_EN_PALABRAS[nivelFuncional]?.nombre}
-                  </Text>
-                  <Text style={[styles.planHoyTexto, { color: colors.isDark ? '#E0E7FF' : '#1E293B', marginBottom: 0 }]}>
-                    {NIVEL_EN_PALABRAS[nivelFuncional]?.detalle}
-                  </Text>
+                  <Text style={styles.nivelNombre}>Tu nivel: {NIVEL_EN_PALABRAS[nivelFuncional]?.nombre}</Text>
+                  <Text style={styles.nivelDetalle}>{NIVEL_EN_PALABRAS[nivelFuncional]?.detalle}</Text>
                 </View>
               </View>
 
               {!hayRutinaSegura ? (
-                <Text style={[styles.planHoyTexto, { color: colors.text, marginTop: 10, marginBottom: 0 }]}>
-                  {MENSAJE_SIN_RUTINA}
-                </Text>
-              ) : rutinaCompletada ? (
-                <View style={styles.planHoyHecho} accessibilityRole="text">
-                  <Ionicons name="checkmark-circle" size={34} color="#FFFFFF" />
-                  <Text style={styles.planHoyBotonTexto}>Ya hiciste tu rutina de hoy</Text>
-                </View>
+                <TextoTarjeta suave={false}>{MENSAJE_SIN_RUTINA}</TextoTarjeta>
               ) : (
-                <TouchableOpacity
-                  style={styles.planHoyBoton}
-                  onPress={iniciarEntrenamiento}
-                  accessibilityRole="button"
-                  accessibilityHint={`${currentWorkout.title.toLowerCase()}, ${currentWorkout.exercises.length} ejercicios`}
-                >
-                  <Ionicons name="play-circle" size={34} color="#FFFFFF" />
-                  <Text style={styles.planHoyBotonTexto}>{ejerciciosHechos > 0 ? 'Continuar mi rutina' : 'Hacer mi rutina de hoy'}</Text>
-                </TouchableOpacity>
-              )}
-              {hayRutinaSegura && (
-              <Text style={[styles.planHoyTexto, { color: colors.textSecondary, marginTop: 10, marginBottom: 0 }]}>
-                {rutinaCompletada
-                  ? '¡Muy bien! Mañana tendrás una rutina nueva.'
-                  : ejerciciosHechos > 0
-                    ? `Llevas ${ejerciciosHechos} de ${currentWorkout.exercises.length} ejercicios de hoy.`
-                    : `${currentWorkout.exercises.length} ejercicios · ${currentWorkout.time.split(' - ')[0]}`}
-              </Text>
+                <>
+                  <Text style={styles.rutinaNombre}>{currentWorkout.title}</Text>
+                  <View style={styles.puntos}>
+                    {currentWorkout.exercises.map((ex: any, i: number) => (
+                      <View key={i} style={[styles.punto, hechosHoy.includes(ex.name.toLowerCase()) && styles.puntoHecho]} />
+                    ))}
+                  </View>
+                  <TextoTarjeta>
+                    {rutinaCompletada
+                      ? '¡Muy bien! Ya hiciste tu rutina de hoy. Mañana tendrás una nueva.'
+                      : ejerciciosHechos > 0
+                        ? `Llevas ${ejerciciosHechos} de ${currentWorkout.exercises.length} ejercicios de hoy.`
+                        : `${currentWorkout.exercises.length} ejercicios · ${currentWorkout.time.split(' - ')[0]}`}
+                  </TextoTarjeta>
+                </>
               )}
             </>
           )}
 
-          <TouchableOpacity
-            style={[styles.planHoyRecordatorio, { borderTopColor: colors.cardBorder }]}
-            onPress={() => router.push('/recordatorios')}
-            accessibilityRole="button"
-          >
-            <Ionicons name="alarm-outline" size={28} color={colors.isDark ? '#93C5FD' : '#1D4ED8'} />
-            <Text style={[styles.planHoyTexto, { color: colors.text, flex: 1, marginBottom: 0 }]}>
+          <TouchableOpacity style={styles.filaRecordatorio} onPress={() => router.push('/recordatorios')} accessibilityRole="button">
+            <Ionicons name="alarm-outline" size={26} color={T.primarioOscuro} />
+            <Text style={styles.filaRecordatorioTexto}>
               {proximoRecordatorio ? `Próximo recordatorio: ${proximoRecordatorio}` : 'No tienes recordatorios. Toca aquí para programar uno.'}
             </Text>
-            <Ionicons name="chevron-forward" size={24} color={colors.textSecondary} />
+            <Ionicons name="chevron-forward" size={22} color={T.textoSuave} />
           </TouchableOpacity>
-        </View>
+        </Tarjeta>
 
-        {/* Banner de Motivación */}
-        <TouchableOpacity style={[styles.motivationBanner, { backgroundColor: colors.card, borderColor: colors.cardBorder }]} onPress={irAEstadisticas} activeOpacity={0.9}>
-          <View style={styles.bannerContent}>
-            <View style={[styles.bannerIconContainer, colors.isDark && { backgroundColor: '#78350F' }]}>
-               <Ionicons name="stats-chart" size={32} color="#D97706" />
-            </View>
-            <View style={styles.bannerTextContainer}>
-              <Text style={[styles.bannerTitle, { color: colors.text }]}>Tu progreso diario</Text>
-              <Text style={[styles.bannerSubtitle, { color: colors.textSecondary }]}>
-                {completadosHoy > 0
-                  ? `Hoy completaste ${completadosHoy} ${completadosHoy === 1 ? 'ejercicio' : 'ejercicios'}${hayRutinaSegura ? `: ${ejerciciosHechos} de ${currentWorkout.exercises.length} de tu rutina` : ''}.`
-                  : 'Aún no haces ejercicio hoy. Un poco de movimiento hace una gran diferencia.'}
-              </Text>
-            </View>
-            <Ionicons name="chevron-forward" size={28} color={colors.textSecondary} />
-          </View>
-        </TouchableOpacity>
-
-        {/* Tip del Día - NUEVO */}
-        <View style={[styles.tipCard, { backgroundColor: colors.isDark ? '#1E293B' : '#EFF6FF', borderColor: colors.isDark ? '#334155' : '#DBEAFE' }]}>
-          <LinearGradient
-            colors={colors.isDark ? ['#1E293B', '#0F172A'] : ['#EFF6FF', '#DBEAFE']}
-            style={styles.tipGradient}
-          >
-            <View style={styles.tipIconContainer}>
-               <Entypo name="light-bulb" size={24} color="#D97706" />
-            </View>
-            <View style={styles.tipTextContainer}>
-              <Text style={[styles.tipTitle, { color: colors.text }]}>Consejo de bienestar</Text>
-              <Text style={[styles.tipText, { color: colors.textSecondary }]}>{dailyTip}</Text>
-            </View>
-          </LinearGradient>
-        </View>
-
-        {/* Objetivo semanal */}
-        <TouchableOpacity style={[styles.weeklyGoal, { backgroundColor: colors.card, borderColor: colors.cardBorder }]} onPress={irAEstadisticas} activeOpacity={0.9}>
-          <View style={styles.goalHeader}>
-            <View style={styles.goalTitleContainer}>
-              <Ionicons name="trophy" size={24} color="#D97706" />
-              <Text style={[styles.goalTitle, { color: colors.text }]}>Meta de la semana</Text>
-            </View>
-            <View style={[styles.goalBadge, colors.isDark && { backgroundColor: '#1E3A8A' }]}>
-              <Text style={[styles.goalProgress, colors.isDark && { color: '#DBEAFE' }]}>
-                {Math.min(diasHechos, META_DIAS)} de {META_DIAS}
-              </Text>
+        {/* Tu semana: meta + días con ejercicio */}
+        <Tarjeta onPress={irAEstadisticas}>
+          <View style={styles.filaEntre}>
+            <Text style={styles.tituloTarjeta}>Meta de la semana</Text>
+            <View style={styles.insignia}>
+              <Text style={styles.insigniaTexto}>{Math.min(diasHechos, META_DIAS)} de {META_DIAS}</Text>
             </View>
           </View>
-          <Text style={[styles.challengeText, { color: colors.text }]}>
+          <TextoTarjeta suave={false} style={{ fontWeight: '700', marginBottom: 10 }}>
             {diasHechos >= META_DIAS ? '¡Cumpliste tu meta de la semana!' : `Haz ejercicio ${META_DIAS} días esta semana`}
-          </Text>
-          <View style={styles.progressContainer}>
-            <View style={styles.progressHeader}>
-              <Text style={[styles.progressText, { color: colors.textSecondary }]}>
-                {diasHechos === 1 ? '1 día con ejercicio' : `${diasHechos} días con ejercicio`}
-              </Text>
-              <Text style={[styles.progressPercentage, colors.isDark && { color: '#6EE7B7' }]}>{progressPercentage}%</Text>
-            </View>
-            <View style={[styles.progressBar, colors.isDark && { backgroundColor: '#334155' }]}>
-              <LinearGradient
-                colors={progressPercentage >= 100 ? ['#059669', '#10B981'] : ['#2563EB', '#60A5FA']}
-                style={[styles.progressFill, { width: `${Math.min(progressPercentage, 100)}%` }]}
-              />
-            </View>
+          </TextoTarjeta>
+          <View style={styles.barra}>
+            <View style={[styles.barraRelleno, { width: `${Math.min(progressPercentage, 100)}%` as any }, progressPercentage >= 100 && { backgroundColor: '#059669' }]} />
           </View>
-        </TouchableOpacity>
-
-        {/* Desafío del Día - NUEVO */}
-        <View style={[styles.dailyChallengeCard, { backgroundColor: colors.card, borderColor: colors.cardBorder }]}>
-            <LinearGradient
-                colors={colors.isDark ? ['#1E1B4B', '#312E81'] : ['#EEF2FF', '#E0E7FF']}
-                style={styles.dailyChallengeGradient}
-            >
-                <View style={styles.challengeIconRow}>
-                    <View style={[styles.challengeIconCircle, { backgroundColor: '#4F46E5' }]}>
-                        <Ionicons name="flash" size={24} color="#FFFFFF" />
-                    </View>
-                    <View style={styles.challengeTextGroup}>
-                        <Text style={[styles.challengeTitle, { color: colors.isDark ? '#E0E7FF' : '#1E1B4B' }]}>Meta de hoy</Text>
-                        <Text style={[styles.challengeDesc, { color: colors.isDark ? '#C7D2FE' : '#4338CA' }]}>
-                            {!hayRutinaSegura
-                              ? MENSAJE_SIN_RUTINA
-                              : rutinaCompletada
-                              ? '¡Terminaste tu rutina de hoy!'
-                              : `Haz los ${currentWorkout.exercises.length} ejercicios de tu rutina (nivel ${NIVEL_EN_PALABRAS[nivelPermitido]?.nombre ?? nivelPermitido})`}
-                        </Text>
-                    </View>
-                    {rutinaCompletada && (
-                        <View style={styles.completedBadge}>
-                            <Ionicons name="checkmark-circle" size={24} color="#10B981" />
-                        </View>
-                    )}
-                </View>
-                
-                {hayRutinaSegura && (
-                <View style={styles.challengeProgressRow}>
-                    <View style={styles.challengeDots}>
-                        {currentWorkout.exercises.map((ex: any, i: number) => (
-                            <View
-                                key={i}
-                                style={[
-                                    styles.challengeDot,
-                                    hechosHoy.includes(ex.name.toLowerCase())
-                                      ? { backgroundColor: colors.isDark ? '#A5B4FC' : '#4F46E5' }
-                                      : { backgroundColor: colors.isDark ? '#3730A3' : '#C7D2FE' }
-                                ]}
-                            />
-                        ))}
-                    </View>
-                    <Text style={[styles.challengeStatus, { color: colors.isDark ? '#C7D2FE' : '#4338CA' }]}>
-                        {ejerciciosHechos} de {currentWorkout.exercises.length}
-                    </Text>
-                </View>
-                )}
-            </LinearGradient>
-        </View>
-
-        {/* Plan del Día */}
-        <View style={[styles.daySection, { backgroundColor: colors.card, borderColor: colors.cardBorder }]}>
-          <View style={styles.dayHeader}>
-            <Text style={[styles.dayNumber, { color: colors.text }]}>Tu semana</Text>
-          </View>
-          <View style={styles.daySelector}>
+          <View style={styles.dias}>
             {dailySchedule.map((day, index) => (
               <View
                 key={index}
-                style={[
-                  styles.dayButton,
-                  { backgroundColor: colors.isDark ? '#334155' : '#F8FAFC', borderColor: colors.isDark ? '#475569' : '#E2E8F0' },
-                  day.hecho && { backgroundColor: colors.isDark ? '#064E3B' : '#D1FAE5', borderColor: '#059669' },
-                  day.active && styles.activeDayButton,
-                  day.futuro && [styles.lockedDayButton, colors.isDark && { backgroundColor: '#1E293B' }]
-                ]}
+                style={[styles.dia, day.hecho && styles.diaHecho, day.active && styles.diaActivo, day.futuro && styles.diaFuturo]}
                 accessibilityLabel={`${day.day} ${day.date}${day.hecho ? ', hiciste ejercicio' : ''}`}
               >
-                <Text style={[
-                  styles.dayText,
-                  { color: colors.isDark ? '#E2E8F0' : colors.textSecondary },
-                  day.active && styles.activeDayText,
-                ]}>
-                  {day.day}
-                </Text>
-                <Text style={[
-                  styles.dateText,
-                  { color: colors.text },
-                  day.active && styles.activeDayText,
-                  day.futuro && { color: colors.textSecondary }
-                ]}>
-                  {day.date}
-                </Text>
+                <Text style={[styles.diaTexto, day.active && { color: '#FFFFFF' }]}>{day.day}</Text>
+                <Text style={[styles.diaFecha, day.active && { color: '#FFFFFF' }, day.futuro && { color: T.textoSuave }]}>{day.date}</Text>
                 <Ionicons
                   name={day.hecho ? 'checkmark-circle' : 'ellipse-outline'}
                   size={18}
@@ -908,679 +734,260 @@ export default function HomeScreen() {
               </View>
             ))}
           </View>
-          <Text style={[styles.progressText, { color: colors.textSecondary, marginTop: 12 }]}>
-            Los días con ✓ son los días en que hiciste ejercicio.
-          </Text>
+          <Text style={styles.nota}>Los días con ✓ son los días en que hiciste ejercicio.</Text>
+        </Tarjeta>
+
+        {/* Consejo del día */}
+        <View style={styles.consejo}>
+          <Ionicons name="bulb" size={28} color={T.aviso.icono} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.consejoTitulo}>Consejo de bienestar</Text>
+            <Text style={styles.consejoTexto}>{dailyTip}</Text>
+          </View>
         </View>
 
         {nivelFuncional === 0 ? (
-        <View style={[styles.healthInfoCard, { backgroundColor: colors.isDark ? '#451a03' : '#FFFBEB', borderColor: '#FCD34D' }]}>
-          <Text style={[styles.healthInfoText, { color: colors.text, fontSize: 19 }]}>
-            Por tu valoración, consulta a tu médico antes de hacer ejercicio. Cuando te autorice, repite la valoración para ver tus rutinas.
-          </Text>
-          <TouchableOpacity onPress={() => router.push('/valoracion')} style={{ marginTop: 12, minHeight: 56, justifyContent: 'center' }}>
-            <Text style={[styles.seeAllText, { fontSize: 19 }, colors.isDark && { color: '#93C5FD' }]}>Repetir la valoración</Text>
-          </TouchableOpacity>
-        </View>
+          <>
+            <Aviso icono="medkit">
+              Por tu valoración, consulta a tu médico antes de hacer ejercicio. Cuando te autorice, repite la valoración para ver tus rutinas.
+            </Aviso>
+            <BotonPrincipal texto="Repetir la valoración" onPress={() => router.push('/valoracion')} />
+          </>
         ) : (
-        <>
-        {/* Sección Descubre */}
-        <View style={[styles.discoverSection, { backgroundColor: colors.card, borderColor: colors.cardBorder }]}>
-          <View style={styles.sectionHeader}>
-            <Text style={[styles.sectionTitle, { color: colors.text }]}>Recomendados para ti</Text>
-            <TouchableOpacity onPress={irAEjercicios}>
-              <Text style={[styles.seeAllText, colors.isDark && { color: '#93C5FD' }]}>Ver todos</Text>
-            </TouchableOpacity>
-          </View>
-          <Text style={[styles.sectionSubtitle, { color: colors.textSecondary }]}>
-            {`Según tu nivel (${NIVEL_EN_PALABRAS[nivelPermitido]?.nombre ?? nivelPermitido})${edadUsuario !== null ? `, tu edad (${edadUsuario})` : ''}${userConditions.length ? ` y: ${conditionSummary}` : ''}`}
-          </Text>
-          
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.discoverScroll}>
-            {recommendedWorkouts.map((workout, index) => (
-              <TouchableOpacity 
-                key={index} 
-                style={[styles.discoverCard, { backgroundColor: colors.card, borderColor: colors.cardBorder }]} 
-                activeOpacity={0.9}
-                onPress={() => verDetalleWorkout(workout)}
-              >
-                <View style={[styles.discoverCardHeader, { backgroundColor: workout.color + '15' }]}>
-                  <Ionicons name={workout.icon as any} size={40} color={workout.color} />
-                </View>
-                <View style={styles.discoverCardBody}>
-                  <Text style={[styles.cardTitle, { color: colors.text }]} numberOfLines={2}>{workout.title}</Text>
-                  <View style={styles.razonRow}>
-                    <Ionicons name="checkmark-circle" size={16} color="#059669" />
-                    <Text style={[styles.razonText, colors.isDark && { color: '#6EE7B7' }]} numberOfLines={2}>{workout.razon}</Text>
-                  </View>
-                  <View style={styles.cardInfoRow}>
-                    <View style={styles.cardTimeBadge}>
-                      <Ionicons name="time-outline" size={16} color={colors.textSecondary} />
-                      <Text style={[styles.cardTime, { color: colors.textSecondary }]}>{workout.time}</Text>
-                    </View>
-                    <View style={[styles.intensityBadge, { backgroundColor: colorIntensidad(workout.intensity, colors.isDark).fondo }]}>
-                      <Text style={[styles.cardIntensity, { color: colorIntensidad(workout.intensity, colors.isDark).texto }]}>{textoIntensidad(workout.intensity)}</Text>
-                    </View>
-                  </View>
-                </View>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-        </View>
+          <>
+            {/* Recomendados para ti */}
+            <Tarjeta>
+              <View style={styles.filaEntre}>
+                <Text style={styles.tituloTarjeta}>Recomendados para ti</Text>
+                <TouchableOpacity onPress={irAEjercicios} style={styles.enlaceWrap}>
+                  <Text style={styles.enlace}>Ver todos</Text>
+                </TouchableOpacity>
+              </View>
+              <TextoTarjeta style={{ marginBottom: 4 }}>
+                {`Según tu nivel (${NIVEL_EN_PALABRAS[nivelPermitido]?.nombre ?? nivelPermitido})${edadUsuario !== null ? `, tu edad (${edadUsuario})` : ''}${userConditions.length ? ` y: ${conditionSummary}` : ''}`}
+              </TextoTarjeta>
+              <TextoTarjeta style={{ fontSize: T.fuente.chico, marginBottom: 12 }}>{healthConditionNote}</TextoTarjeta>
 
-        {/* Sección Diversión con Ritmo: con los mismos filtros de nivel y condiciones */}
-        {funWorkouts.length > 0 && (
-        <View style={[styles.funSection, { backgroundColor: colors.card, borderColor: colors.cardBorder }]}>
-            <View style={[styles.sectionHeader, { paddingHorizontal: 24 }]}>
-                <Text style={[styles.sectionTitle, { color: colors.text }]}>¡Diversión con Ritmo! 💃</Text>
-            </View>
-            <Text style={[styles.sectionSubtitle, { color: colors.textSecondary, paddingHorizontal: 24 }]}>Disfruta bailando mientras te cuidas</Text>
-            
-            <ScrollView 
-                horizontal 
-                showsHorizontalScrollIndicator={false} 
-                style={styles.discoverScroll}
-                contentContainerStyle={styles.funScrollContent}
-            >
-                {funWorkouts.map((workout, index) => (
-                    <TouchableOpacity 
-                        key={index} 
-                        style={[styles.funCard, { backgroundColor: colors.card, borderColor: colors.cardBorder }]} 
-                        activeOpacity={0.9}
-                        onPress={() => verDetalleWorkout(workout)}
-                    >
-                        <LinearGradient
-                            colors={['#F43F5E', '#E11D48']}
-                            style={styles.funCardHeader}
-                        >
-                            <Ionicons name={workout.icon as any} size={40} color="#FFFFFF" />
-                        </LinearGradient>
-                        <View style={styles.discoverCardBody}>
-                            <Text style={[styles.cardTitle, { color: colors.text }]} numberOfLines={2}>{workout.title}</Text>
-                            <View style={styles.cardInfoRow}>
-                                <Text style={[styles.cardTime, { color: colors.textSecondary }]}>{workout.time} de pura alegría</Text>
-                            </View>
-                        </View>
-                    </TouchableOpacity>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                {recommendedWorkouts.map((workout, index) => (
+                  <TouchableOpacity key={index} style={styles.cardEj} activeOpacity={0.9} onPress={() => verDetalleWorkout(workout)}>
+                    <View style={[styles.cardEjCabeza, { backgroundColor: workout.color + '18' }]}>
+                      <Ionicons name={workout.icon as any} size={38} color={workout.color} />
+                    </View>
+                    <View style={styles.cardEjCuerpo}>
+                      <Text style={styles.cardEjTitulo} numberOfLines={2}>{workout.title}</Text>
+                      <View style={styles.razonFila}>
+                        <Ionicons name="checkmark-circle" size={16} color="#047857" />
+                        <Text style={styles.razonTexto} numberOfLines={2}>{workout.razon}</Text>
+                      </View>
+                      <Text style={styles.cardEjTiempo}>{workout.time}</Text>
+                      <View style={[styles.intensidad, { backgroundColor: colorIntensidad(workout.intensity, false).fondo }]}>
+                        <Text style={[styles.intensidadTexto, { color: colorIntensidad(workout.intensity, false).texto }]}>{textoIntensidad(workout.intensity)}</Text>
+                      </View>
+                    </View>
+                  </TouchableOpacity>
                 ))}
-            </ScrollView>
-        </View>
-        )}
+              </ScrollView>
+            </Tarjeta>
 
-        {/* Información de salud */}
-        <View style={[styles.healthInfoCard, { backgroundColor: colors.isDark ? '#111827' : '#E0F2FE', borderColor: colors.cardBorder }]}> 
-          <Text style={[styles.healthInfoText, { color: colors.text }]}>{healthConditionNote}</Text>
-        </View>
-
-        {/* Rutina del Día */}
-        <View style={[styles.todayWorkout, { backgroundColor: colors.card, borderColor: colors.cardBorder }]}>
-          <View style={styles.workoutHeader}>
-            <Text style={[styles.workoutTitle, { color: colors.text }]}>{currentWorkout.title}</Text>
-            {rutinaCompletada ? (
-              <View style={[styles.workoutBadge, styles.badgeCompletada]}>
-                <Ionicons name="checkmark-circle" size={16} color="#FFFFFF" />
-                <Text style={[styles.workoutInfo, { color: '#FFFFFF' }]}>Completada hoy</Text>
-              </View>
-            ) : !hayRutinaSegura ? null : (
-              <View style={[styles.workoutBadge, colors.isDark && { backgroundColor: '#1E3A8A' }]}>
-                <Ionicons name="time" size={16} color="#60A5FA" />
-                <Text style={[styles.workoutInfo, colors.isDark && { color: '#DBEAFE' }]}>{currentWorkout.time}</Text>
-              </View>
+            {/* Diversión con ritmo */}
+            {funWorkouts.length > 0 && (
+              <Tarjeta>
+                <Text style={styles.tituloTarjeta}>¡Diversión con ritmo! 💃</Text>
+                <TextoTarjeta style={{ marginBottom: 12 }}>Disfruta bailando mientras te cuidas</TextoTarjeta>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                  {funWorkouts.map((workout: any, index: number) => (
+                    <TouchableOpacity key={index} style={styles.cardEj} activeOpacity={0.9} onPress={() => verDetalleWorkout(workout)}>
+                      <View style={[styles.cardEjCabeza, { backgroundColor: '#E11D48' }]}>
+                        <Ionicons name={workout.icon as any} size={38} color="#FFFFFF" />
+                      </View>
+                      <View style={styles.cardEjCuerpo}>
+                        <Text style={styles.cardEjTitulo} numberOfLines={2}>{workout.title}</Text>
+                        <Text style={styles.cardEjTiempo}>{workout.time} de pura alegría</Text>
+                      </View>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+              </Tarjeta>
             )}
-          </View>
-          
-          {currentWorkout.exercises.map((exercise: any, index: number) => (
-            <TouchableOpacity 
-              key={index} 
-              style={[styles.exerciseItem, { borderBottomColor: colors.isDark ? '#334155' : '#F1F5F9' }]}
-              onPress={() => verDetalleEjercicio(exercise)}
-              activeOpacity={0.8}
-            >
-              <View style={[styles.exerciseIconCircle, { backgroundColor: exercise.color + '15' }]}>
-                <Ionicons name={exercise.icon as any} size={24} color={exercise.color} />
-              </View>
-              <View style={styles.exerciseInfo}>
-                <Text style={[styles.exerciseName, { color: colors.text }]}>{exercise.name}</Text>
-                {hechosHoy.includes(exercise.name.toLowerCase()) ? (
-                  <Text style={[styles.exerciseDetail, styles.hechoText]}>✓ Hecho hoy</Text>
-                ) : (
-                  <Text style={[styles.exerciseDetail, { color: colors.textSecondary }]}>{exercise.duration}</Text>
-                )}
-              </View>
-              {hechosHoy.includes(exercise.name.toLowerCase()) ? (
-                <Ionicons name="checkmark-circle" size={32} color="#059669" />
-              ) : (
-                <Ionicons name="chevron-forward-circle" size={32} color={colors.isDark ? '#475569' : '#CBD5E1'} />
-              )}
-            </TouchableOpacity>
-          ))}
-          
-          {!hayRutinaSegura ? (
-            <Text style={[styles.rutinaAvance, { color: colors.text }]}>{MENSAJE_SIN_RUTINA}</Text>
-          ) : (
-          <TouchableOpacity 
-            style={styles.workoutStartButton} 
-            activeOpacity={0.9}
-            onPress={iniciarEntrenamiento}
-          >
-            <LinearGradient
-              colors={rutinaCompletada ? ['#64748B', '#94A3B8'] : ['#059669', '#10B981']}
-              style={styles.gradientButton}
-            >
-              <Ionicons name={rutinaCompletada ? 'refresh' : 'play'} size={28} color="#fff" />
-              <Text style={styles.workoutStartText}>{rutinaCompletada ? 'Repetir la rutina' : 'Iniciar Rutina Completa'}</Text>
-            </LinearGradient>
-          </TouchableOpacity>
-          )}
-          {rutinaCompletada ? (
-            <View style={styles.rutinaListaBox}>
-              <Text style={styles.rutinaListaTitulo}>🎉 ¡Cumpliste la rutina de hoy!</Text>
-              <Text style={styles.rutinaListaTexto}>Mañana tendrás una rutina nueva. Si lo deseas, puedes repetirla o elegir un ejercicio recomendado.</Text>
-            </View>
-          ) : ejerciciosHechos > 0 ? (
-            <Text style={[styles.rutinaAvance, { color: colors.textSecondary }]}>
-              Llevas {ejerciciosHechos} de {currentWorkout.exercises.length} ejercicios de hoy
-            </Text>
-          ) : null}
-        </View>
 
-        </>
+            {/* Rutina del día */}
+            <Tarjeta>
+              <View style={styles.filaEntre}>
+                <Text style={[styles.tituloTarjeta, { flex: 1 }]}>{currentWorkout.title}</Text>
+                {rutinaCompletada ? (
+                  <View style={[styles.insignia, { backgroundColor: '#059669' }]}>
+                    <Text style={[styles.insigniaTexto, { color: '#FFFFFF' }]}>Completada hoy</Text>
+                  </View>
+                ) : hayRutinaSegura ? (
+                  <View style={styles.insignia}>
+                    <Text style={styles.insigniaTexto}>{currentWorkout.time}</Text>
+                  </View>
+                ) : null}
+              </View>
+
+              {currentWorkout.exercises.map((exercise: any, index: number) => {
+                const hecho = hechosHoy.includes(exercise.name.toLowerCase());
+                return (
+                  <TouchableOpacity key={index} style={styles.ejercicio} onPress={() => verDetalleEjercicio(exercise)} activeOpacity={0.8}>
+                    <View style={[styles.ejercicioIcono, { backgroundColor: exercise.color + '18' }]}>
+                      <Ionicons name={exercise.icon as any} size={24} color={exercise.color} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.ejercicioNombre}>{exercise.name}</Text>
+                      <Text style={[styles.ejercicioDetalle, hecho && { color: '#047857', fontWeight: '800' }]}>
+                        {hecho ? '✓ Hecho hoy' : exercise.duration}
+                      </Text>
+                    </View>
+                    <Ionicons
+                      name={hecho ? 'checkmark-circle' : 'chevron-forward-circle'}
+                      size={30}
+                      color={hecho ? '#059669' : '#CBD5E1'}
+                    />
+                  </TouchableOpacity>
+                );
+              })}
+
+              {!hayRutinaSegura ? (
+                <TextoTarjeta suave={false} style={{ marginTop: 8 }}>{MENSAJE_SIN_RUTINA}</TextoTarjeta>
+              ) : (
+                <BotonPrincipal
+                  texto={rutinaCompletada ? 'Repetir la rutina' : 'Iniciar rutina completa'}
+                  icono={rutinaCompletada ? 'refresh' : 'play'}
+                  onPress={iniciarEntrenamiento}
+                />
+              )}
+              {rutinaCompletada ? (
+                <View style={styles.rutinaLista}>
+                  <Text style={styles.rutinaListaTitulo}>🎉 ¡Cumpliste la rutina de hoy!</Text>
+                  <Text style={styles.rutinaListaTexto}>Mañana tendrás una rutina nueva. Si lo deseas, puedes repetirla o elegir un ejercicio recomendado.</Text>
+                </View>
+              ) : ejerciciosHechos > 0 ? (
+                <TextoTarjeta style={{ textAlign: 'center', marginTop: 10 }}>
+                  Llevas {ejerciciosHechos} de {currentWorkout.exercises.length} ejercicios de hoy
+                </TextoTarjeta>
+              ) : null}
+            </Tarjeta>
+          </>
         )}
 
-        {/* Centro de Bienestar - UNIFICADO Y ÚTIL PARA ADULTOS MAYORES */}
-        <View style={[styles.wellnessSection, { backgroundColor: colors.card, borderColor: colors.cardBorder }]}>
-            <View style={styles.wellnessHeader}>
-                <View style={styles.wellnessTitleGroup}>
-                    <Ionicons name="medkit" size={28} color="#EF4444" />
-                    <Text style={[styles.wellnessTitle, { color: colors.text }]}>Centro de Bienestar</Text>
-                </View>
-                <TouchableOpacity onPress={() => router.push('/recordatorios')}>
-                    <Text style={[styles.seeAllText, colors.isDark && { color: '#93C5FD' }]}>Configurar</Text>
+        {/* Centro de bienestar */}
+        <Tarjeta>
+          <View style={styles.filaEntre}>
+            <Text style={styles.tituloTarjeta}>Centro de bienestar</Text>
+            <TouchableOpacity onPress={() => router.push('/recordatorios')} style={styles.enlaceWrap}>
+              <Text style={styles.enlace}>Configurar</Text>
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.bienestarGrid}>
+            <View style={[styles.bienestarItem, { backgroundColor: '#EFF6FF' }]}>
+              <Ionicons name="water" size={30} color="#2563EB" />
+              <Text style={styles.bienestarValor}>{hydration} / 8</Text>
+              <Text style={styles.bienestarEtiqueta}>Vasos de agua</Text>
+              <View style={styles.controles}>
+                <TouchableOpacity onPress={() => cambiarHydration(-1)} style={styles.miniBoton} accessibilityLabel="Quitar un vaso">
+                  <Ionicons name="remove" size={20} color="#2563EB" />
                 </TouchableOpacity>
-            </View>
-
-            <View style={styles.wellnessGrid}>
-                {/* Hidratación */}
-                <View style={[styles.wellnessItem, { backgroundColor: colors.isDark ? '#1E293B' : '#EFF6FF' }]}>
-                    <Ionicons name="water" size={32} color="#3B82F6" />
-                    <Text style={[styles.wellnessValue, { color: colors.text }]}>{hydration} / 8</Text>
-                    <Text style={[styles.wellnessLabel, { color: colors.text }]}>Vasos Agua</Text>
-                    <View style={styles.wellnessControls}>
-                        <TouchableOpacity onPress={() => cambiarHydration(-1)} style={styles.miniBtn}>
-                            <Ionicons name="remove" size={18} color="#3B82F6" />
-                        </TouchableOpacity>
-                        <TouchableOpacity onPress={() => cambiarHydration(1)} style={styles.miniBtn}>
-                            <Ionicons name="add" size={18} color="#3B82F6" />
-                        </TouchableOpacity>
-                    </View>
-                </View>
-
-                {/* Recordatorios de ejercicio (RF13); no es un módulo de medicamentos */}
-                <TouchableOpacity 
-                    style={[styles.wellnessItem, { backgroundColor: colors.isDark ? '#1E293B' : '#FEF2F2' }]}
-                    onPress={() => router.push('/recordatorios')}
-                >
-                    <Ionicons name="alarm" size={32} color="#EF4444" />
-                    <Text style={[styles.wellnessValue, { color: colors.text, fontSize: proximoRecordatorio ? 18 : 20 }]} numberOfLines={2}>
-                        {proximoRecordatorio || 'Sin horario'}
-                    </Text>
-                    <Text style={[styles.wellnessLabel, { color: colors.text }]}>Próximo ejercicio</Text>
-                    <View style={[styles.miniBtn, { marginTop: 10, width: '80%' }]}>
-                        <Text style={{ fontSize: 18, fontWeight: '800', color: '#B91C1C' }}>HORARIOS</Text>
-                    </View>
+                <TouchableOpacity onPress={() => cambiarHydration(1)} style={styles.miniBoton} accessibilityLabel="Agregar un vaso">
+                  <Ionicons name="add" size={20} color="#2563EB" />
                 </TouchableOpacity>
-
-                {/* Control de Peso */}
-                <View style={[styles.wellnessItem, { backgroundColor: colors.isDark ? '#1E293B' : '#F0FDF4' }]}>
-                    <Ionicons name="scale" size={32} color="#10B981" />
-                    <Text style={[styles.wellnessValue, { color: colors.text }]}>{peso} kg</Text>
-                    <Text style={[styles.wellnessLabel, { color: colors.text }]}>Mi Peso</Text>
-                    <View style={styles.wellnessControls}>
-                        <TouchableOpacity onPress={() => cambiarPeso(-1)} style={styles.miniBtn}>
-                            <Ionicons name="remove" size={18} color="#10B981" />
-                        </TouchableOpacity>
-                        <TouchableOpacity onPress={() => cambiarPeso(1)} style={styles.miniBtn}>
-                            <Ionicons name="add" size={18} color="#10B981" />
-                        </TouchableOpacity>
-                    </View>
-                </View>
+              </View>
             </View>
-            
-            <View style={[styles.motivationCard, { marginTop: 20, marginHorizontal: 0, backgroundColor: colors.isDark ? '#1E293B' : '#FFFBEB' }]}>
-                <View style={styles.motivationHeader}>
-                    <Ionicons name="bulb" size={20} color="#D97706" />
-                    <Text style={[styles.motivationTitle, { fontSize: 18 }, colors.isDark && { color: '#FBBF24' }]}>Consejo de salud</Text>
-                </View>
-                <Text style={[styles.motivationText, { fontSize: 18, lineHeight: 24 }, colors.isDark && { color: '#FDE68A' }]}>
-                    Recuerda que mantenerte hidratado ayuda a tu concentración y energía diaria. ¡Bebe un poco de agua ahora!
-                </Text>
+
+            <TouchableOpacity style={[styles.bienestarItem, { backgroundColor: '#FEF2F2' }]} onPress={() => router.push('/recordatorios')}>
+              <Ionicons name="alarm" size={30} color="#DC2626" />
+              <Text style={[styles.bienestarValor, { fontSize: 16 }]} numberOfLines={2}>{proximoRecordatorio || 'Sin horario'}</Text>
+              <Text style={styles.bienestarEtiqueta}>Próximo ejercicio</Text>
+              <View style={[styles.miniBoton, { width: 'auto', paddingHorizontal: 12, marginTop: 8 }]}>
+                <Text style={{ fontSize: 15, fontWeight: '800', color: '#B91C1C' }}>Horarios</Text>
+              </View>
+            </TouchableOpacity>
+
+            <View style={[styles.bienestarItem, { backgroundColor: '#ECFDF5' }]}>
+              <Ionicons name="scale" size={30} color="#047857" />
+              <Text style={styles.bienestarValor}>{peso} kg</Text>
+              <Text style={styles.bienestarEtiqueta}>Mi peso</Text>
+              <View style={styles.controles}>
+                <TouchableOpacity onPress={() => cambiarPeso(-1)} style={styles.miniBoton} accessibilityLabel="Bajar un kilo">
+                  <Ionicons name="remove" size={20} color="#047857" />
+                </TouchableOpacity>
+                <TouchableOpacity onPress={() => cambiarPeso(1)} style={styles.miniBoton} accessibilityLabel="Subir un kilo">
+                  <Ionicons name="add" size={20} color="#047857" />
+                </TouchableOpacity>
+              </View>
             </View>
-        </View>
+          </View>
+        </Tarjeta>
 
-        {/* Botón cerrar sesión */}
-        <TouchableOpacity 
-          style={[styles.logoutButton, colors.isDark && { backgroundColor: '#371717', borderColor: '#7F1D1D' }]} 
-          onPress={cerrarSesion}
-          activeOpacity={0.8}
-        >
-          <Ionicons name="log-out-outline" size={24} color="#DC2626" />
-          <Text style={[styles.logoutText, colors.isDark && { color: '#FCA5A5' }]}>Cerrar sesión</Text>
-        </TouchableOpacity>
-
-      </ScrollView>
-
-      <MenuInferior />
-    </SafeAreaView>
+        <BotonTexto texto="Cerrar sesión" onPress={cerrarSesion} />
+      </Columna>
+    </PantallaCompleta>
   );
 }
 
 const styles = StyleSheet.create({
-  planHoy: { marginHorizontal: 20, marginTop: 16, marginBottom: 16, padding: 20, borderRadius: 24, borderWidth: 2 },
-  planHoyTitulo: { fontSize: 26, fontWeight: '900', marginBottom: 12 },
-  planHoyTexto: { fontSize: 19, lineHeight: 27, marginBottom: 14 },
-  planHoyNivel: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 16, marginBottom: 16 },
-  planHoyNivelNombre: { fontSize: 21, fontWeight: '800', marginBottom: 2 },
-  planHoyBoton: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12,
-    minHeight: 72, paddingHorizontal: 20, borderRadius: 20, backgroundColor: '#047857',
-  },
-  planHoyBotonSecundario: { backgroundColor: '#DBEAFE' },
-  planHoyHecho: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12,
-    minHeight: 72, paddingHorizontal: 20, borderRadius: 20, backgroundColor: '#166534',
-  },
-  planHoyBotonTexto: { color: '#FFFFFF', fontSize: 22, fontWeight: '800', flexShrink: 1, textAlign: 'center' },
-  planHoyRecordatorio: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 16, paddingTop: 16, borderTopWidth: 1, minHeight: 56 },
+  pie: { fontSize: T.fuente.chico, color: T.textoSobreFondoSuave, textAlign: 'center', fontWeight: '600', marginBottom: 14 },
+  tituloTarjeta: { fontSize: T.fuente.tituloTarjeta, fontWeight: '800', color: T.texto, marginBottom: 6 },
+  filaEntre: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', columnGap: 10, rowGap: 6 },
+  nota: { fontSize: T.fuente.chico, color: T.textoSuave, marginTop: 10 },
+  enlaceWrap: { minHeight: 44, justifyContent: 'center' },
+  enlace: { fontSize: T.fuente.cuerpo, fontWeight: '700', color: T.primario },
 
-  safeArea: { flex: 1, backgroundColor: '#F8FAFC' },
-  container: { flex: 1, backgroundColor: '#F8FAFC' },
-  scrollContent: { paddingBottom: 100 },
-  headerStats: {
-    paddingHorizontal: 24, paddingBottom: 40, paddingTop: 20,
-    borderBottomLeftRadius: 32, borderBottomRightRadius: 32,
-    ...Platform.select({
-      ios: {
-        shadowColor: '#1E3A8A',
-        shadowOffset: { width: 0, height: 10 },
-        shadowOpacity: 0.15,
-        shadowRadius: 20,
-      },
-      android: {
-        elevation: 8,
-      },
-      web: {
-        boxShadow: '0 10px 20px rgba(30, 58, 138, 0.15)',
-      }
-    }),
+  nivelCaja: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 14, backgroundColor: '#EFF5FF', marginBottom: 14 },
+  nivelNombre: { fontSize: T.fuente.tituloTarjeta, fontWeight: '800', color: T.primarioOscuro },
+  nivelDetalle: { fontSize: T.fuente.cuerpo, color: T.texto },
+  rutinaNombre: { fontSize: T.fuente.destacado, fontWeight: '800', color: T.texto, marginBottom: 8 },
+  puntos: { flexDirection: 'row', gap: 6, marginBottom: 8 },
+  punto: { flex: 1, maxWidth: 44, height: 8, borderRadius: 4, backgroundColor: '#CBD5E1' },
+  puntoHecho: { backgroundColor: '#059669' },
+  filaRecordatorio: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 14, paddingTop: 14, borderTopWidth: 1, borderTopColor: T.tarjetaBorde, minHeight: 52 },
+  filaRecordatorioTexto: { flex: 1, fontSize: T.fuente.cuerpo, color: T.texto, lineHeight: 24 },
+
+  insignia: { backgroundColor: '#DBEAFE', paddingHorizontal: 14, paddingVertical: 6, borderRadius: 999 },
+  insigniaTexto: { fontSize: T.fuente.chico, fontWeight: '800', color: T.primarioOscuro },
+  barra: { height: 10, borderRadius: 5, backgroundColor: '#E2E8F0', overflow: 'hidden', marginBottom: 14 },
+  barraRelleno: { height: 10, borderRadius: 5, backgroundColor: T.primario },
+  dias: { flexDirection: 'row', gap: 6 },
+  dia: { flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: 12, backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0' },
+  diaHecho: { backgroundColor: '#D1FAE5', borderColor: '#059669' },
+  diaActivo: { backgroundColor: T.primario, borderColor: T.primario },
+  diaFuturo: { backgroundColor: '#F1F5F9' },
+  diaTexto: { fontSize: T.fuente.chico, fontWeight: '700', color: T.textoSuave, marginBottom: 4 },
+  diaFecha: { fontSize: T.fuente.cuerpo, fontWeight: '800', color: T.texto },
+
+  consejo: {
+    flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16, borderRadius: T.radio, marginBottom: 12,
+    backgroundColor: T.aviso.fondo, borderWidth: 1.5, borderColor: T.aviso.borde,
   },
-  headerTitleRow: {
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24
-  },
-  headerWelcomeText: {
-    fontSize: 28, fontWeight: '800', color: '#FFFFFF'
-  },
-  headerGreetingSub: {
-    fontSize: 18, color: '#DBEAFE', fontWeight: '500', marginTop: 4
-  },
-  profileAvatar: {
-    backgroundColor: 'rgba(255,255,255,0.2)', width: 52, height: 52, borderRadius: 26,
-    justifyContent: 'center', alignItems: 'center', borderWidth: 2, borderColor: '#60A5FA'
-  },
-  profileAvatarText: { fontSize: 24 },
-  headerOverlay: { 
-    flexDirection: 'row', justifyContent: 'space-between', backgroundColor: '#FFFFFF',
-    borderRadius: 24, padding: 20,
-    ...Platform.select({
-      ios: {
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.1,
-        shadowRadius: 12,
-      },
-      android: {
-        elevation: 5,
-      },
-      web: {
-        boxShadow: '0 4px 12px rgba(0, 0, 0, 0.1)',
-      }
-    }),
-  },
-  statIconCircle: {
-    width: 48, height: 48, borderRadius: 24, backgroundColor: '#EFF6FF',
-    justifyContent: 'center', alignItems: 'center', marginBottom: 10,
-  },
-  statCard: { alignItems: 'center', flex: 1, minWidth: 0, paddingHorizontal: 2 },
-  statNumber: { fontSize: 24, fontWeight: '900', color: '#1E293B' },
-  statLabel: { fontSize: 18, color: '#64748B', fontWeight: '700', marginTop: 4, textAlign: 'center' },
-  motivationBanner: {
-    marginHorizontal: 20, marginTop: -20, marginBottom: 20, borderRadius: 24,
-    backgroundColor: '#FFFFFF',
-    ...Platform.select({
-      ios: {
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.08,
-        shadowRadius: 12,
-      },
-      android: {
-        elevation: 4,
-      },
-      web: {
-        boxShadow: '0 4px 12px rgba(0, 0, 0, 0.08)',
-      }
-    }),
-    borderWidth: 1, borderColor: '#F1F5F9'
-  },
-  bannerContent: { flexDirection: 'row', alignItems: 'center', padding: 20 },
-  bannerIconContainer: {
-    backgroundColor: '#FEF3C7', width: 60, height: 60, borderRadius: 30,
-    justifyContent: 'center', alignItems: 'center', marginRight: 16
-  },
-  bannerEmoji: { fontSize: 32 },
-  bannerTextContainer: { flex: 1 },
-  bannerTitle: { fontSize: 20, fontWeight: '800', color: '#1E293B', marginBottom: 4 },
-  bannerSubtitle: { fontSize: 18, color: '#475569', lineHeight: 24 },
-  weeklyGoal: {
-    backgroundColor: '#FFFFFF', padding: 24, marginHorizontal: 20, marginBottom: 16, borderRadius: 24,
-    ...Platform.select({
-      ios: {
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.05,
-        shadowRadius: 12,
-      },
-      android: {
-        elevation: 3,
-      },
-      web: {
-        boxShadow: '0 4px 12px rgba(0, 0, 0, 0.05)',
-      }
-    }),
-    borderWidth: 1, borderColor: '#E2E8F0'
-  },
-  goalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
-  goalTitleContainer: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  goalTitle: { fontSize: 18, fontWeight: '800', color: '#1E293B' },
-  goalBadge: { backgroundColor: '#EFF6FF', paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20 },
-  goalProgress: { fontSize: 18, color: '#2563EB', fontWeight: '800' },
-  challengeText: { fontSize: 24, fontWeight: '900', color: '#0F172A', marginBottom: 20 },
-  progressContainer: { marginTop: 4 },
-  progressHeader: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 12 },
-  progressText: { fontSize: 18, color: '#64748B', fontWeight: '600' },
-  progressPercentage: { fontSize: 18, color: '#047857', fontWeight: '800' },
-  progressBar: { height: 12, backgroundColor: '#F1F5F9', borderRadius: 6, overflow: 'hidden' },
-  progressFill: { height: '100%', borderRadius: 6 },
-  daySection: {
-    backgroundColor: '#FFFFFF', padding: 24, marginHorizontal: 20, marginBottom: 16, borderRadius: 24,
-    ...Platform.select({
-      ios: {
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.05,
-        shadowRadius: 12,
-      },
-      android: {
-        elevation: 3,
-      },
-      web: {
-        boxShadow: '0 4px 12px rgba(0, 0, 0, 0.05)',
-      }
-    }),
-    borderWidth: 1, borderColor: '#E2E8F0'
-  },
-  dayHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
-  dayNumber: { fontSize: 32, fontWeight: '900', color: '#1E293B' },
-  dayBadge: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#F1F5F9', paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20, gap: 6 },
-  dayBadgeText: { fontSize: 18, color: '#475569', fontWeight: '700' },
-  daySelector: { flexDirection: 'row', justifyContent: 'space-between' },
-  dayButton: { alignItems: 'center', paddingVertical: 10, borderRadius: 14, backgroundColor: '#F8FAFC', width: '13.5%', borderWidth: 1, borderColor: '#F1F5F9' },
-  activeDayButton: { backgroundColor: '#2563EB', borderColor: '#2563EB' },
-  lockedDayButton: { backgroundColor: '#F1F5F9' },
-  dayText: { fontSize: 18, color: '#64748B', fontWeight: '700', marginBottom: 6 },
-  dateText: { fontSize: 18, color: '#1E293B', fontWeight: '800' },
-  activeDayText: { color: '#FFFFFF' },
-  lockedDayText: { color: '#475569' },
-  discoverSection: {
-    padding: 24, backgroundColor: '#FFFFFF', marginHorizontal: 20, marginBottom: 16, borderRadius: 24,
-    ...Platform.select({
-      ios: {
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.05,
-        shadowRadius: 12,
-      },
-      android: {
-        elevation: 3,
-      },
-      web: {
-        boxShadow: '0 4px 12px rgba(0, 0, 0, 0.05)',
-      }
-    }),
-    borderWidth: 1, borderColor: '#E2E8F0'
-  },
-  sectionHeader: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, gap: 8 },
-  sectionTitle: { fontSize: 24, fontWeight: '900', color: '#1E293B' },
-  seeAllText: { fontSize: 18, color: '#2563EB', fontWeight: '700' },
-  sectionSubtitle: { fontSize: 18, color: '#64748B', fontWeight: '500', marginBottom: 20 },
-  discoverScroll: { overflow: 'visible' },
-  discoverCard: {
-    backgroundColor: '#FFFFFF', borderRadius: 20, marginRight: 16, width: 220,
-    borderWidth: 1, borderColor: '#E2E8F0', overflow: 'hidden'
-  },
-  discoverCardHeader: { height: 90, justifyContent: 'center', alignItems: 'center' },
-  cardEmoji: { fontSize: 48 },
-  discoverCardBody: { padding: 16 },
-  cardTitle: { fontSize: 18, fontWeight: '800', color: '#1E293B', marginBottom: 6, height: 46 },
-  razonRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 10 },
-  razonText: { fontSize: 18, fontWeight: '700', color: '#047857', flexShrink: 1 },
-  badgeCompletada: { backgroundColor: '#059669' },
-  hechoText: { color: '#059669', fontWeight: '800' },
-  rutinaAvance: { fontSize: 18, fontWeight: '600', textAlign: 'center', marginTop: 12 },
-  rutinaListaBox: { marginTop: 14, padding: 16, borderRadius: 16, backgroundColor: '#ECFDF5', borderWidth: 1, borderColor: '#6EE7B7' },
-  rutinaListaTitulo: { fontSize: 18, fontWeight: '800', color: '#065F46', marginBottom: 4 },
-  rutinaListaTexto: { fontSize: 18, color: '#065F46', lineHeight: 24 },
-  // En columna: la duración y la intensidad no caben juntas a 18 px en una tarjeta de 220 px
-  cardInfoRow: { flexDirection: 'column', alignItems: 'flex-start', gap: 8 },
-  cardTimeBadge: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  cardTime: { fontSize: 18, color: '#64748B', fontWeight: '600' },
-  intensityBadge: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 12 },
-  cardIntensity: { fontSize: 18, fontWeight: '800' },
-  todayWorkout: {
-    backgroundColor: '#FFFFFF', padding: 24, marginHorizontal: 20, marginBottom: 16, borderRadius: 24,
-    ...Platform.select({
-      ios: {
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.05,
-        shadowRadius: 12,
-      },
-      android: {
-        elevation: 3,
-      },
-      web: {
-        boxShadow: '0 4px 12px rgba(0, 0, 0, 0.05)',
-      }
-    }),
-    borderWidth: 1, borderColor: '#E2E8F0'
-  },
-  workoutHeader: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, rowGap: 8, columnGap: 12 },
-  workoutTitle: { fontSize: 22, fontWeight: '900', color: '#1E293B', flexGrow: 1, flexShrink: 1, minWidth: 160 },
-  workoutBadge: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#EFF6FF', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 16, gap: 6 },
-  workoutInfo: { fontSize: 18, color: '#2563EB', fontWeight: '700' },
-  exerciseItem: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingVertical: 16, borderBottomWidth: 1, borderBottomColor: '#F1F5F9',
-  },
-  exerciseIconCircle: { width: 48, height: 48, borderRadius: 24, justifyContent: 'center', alignItems: 'center' },
-  exerciseIcon: { fontSize: 24 },
-  exerciseInfo: { flex: 1, marginLeft: 16 },
-  exerciseName: { fontSize: 18, color: '#1E293B', fontWeight: '700', marginBottom: 4 },
-  exerciseDetail: { fontSize: 18, color: '#64748B', fontWeight: '500' },
-  workoutStartButton: { borderRadius: 24, overflow: 'hidden', marginTop: 24 },
-  gradientButton: { padding: 20, borderRadius: 24, alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 10 },
-  workoutStartText: { color: '#FFFFFF', fontSize: 18, fontWeight: '900', letterSpacing: 0.5 },
-  userStats: {
-    backgroundColor: '#FFFFFF', padding: 24, marginHorizontal: 20, marginBottom: 20, borderRadius: 24,
-    ...Platform.select({
-      ios: {
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.05,
-        shadowRadius: 12,
-      },
-      android: {
-        elevation: 3,
-      },
-      web: {
-        boxShadow: '0 4px 12px rgba(0, 0, 0, 0.05)',
-      }
-    }),
-    borderWidth: 1, borderColor: '#E2E8F0'
-  },
-  weightHeader: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 20 },
-  userStatTitle: { fontSize: 22, fontWeight: '900', color: '#1E293B' },
-  weightDisplay: { flexDirection: 'row', alignItems: 'center' },
-  weightCurrent: { flexDirection: 'row', alignItems: 'baseline', marginRight: 24 },
-  weightNumber: { fontSize: 48, fontWeight: '900', color: '#0EA5E9' },
-  weightUnit: { fontSize: 20, color: '#64748B', marginLeft: 6, fontWeight: '600' },
-  weightHistory: { flex: 1 },
-  weightLabel: { fontSize: 18, color: '#1E293B', fontWeight: '700', marginBottom: 4 },
-  weightSubtext: { fontSize: 18, color: '#64748B' },
-  logoutButton: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
-    marginHorizontal: 20, marginBottom: 24, padding: 20, borderRadius: 24,
-    backgroundColor: '#FEF2F2', gap: 10, borderWidth: 1, borderColor: '#FEE2E2'
-  },
-  logoutText: { fontSize: 18, color: '#B91C1C', fontWeight: '800' },
-  weightBtn: {
-    width: 52, height: 52, borderRadius: 26, backgroundColor: '#0EA5E9',
-    justifyContent: 'center', alignItems: 'center',
-    ...Platform.select({
-      ios: {
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.1,
-        shadowRadius: 4,
-      },
-      android: {
-        elevation: 2,
-      },
-      web: {
-        boxShadow: '0 2px 4px rgba(0, 0, 0, 0.1)',
-      }
-    }),
-  },
-  tipCard: {
-    marginHorizontal: 20, marginBottom: 20, borderRadius: 24,
-    borderWidth: 1, overflow: 'hidden'
-  },
-  tipGradient: { padding: 20, flexDirection: 'row', alignItems: 'center' },
-  tipIconContainer: {
-    width: 48, height: 48, borderRadius: 24, backgroundColor: '#FEF3C7',
-    justifyContent: 'center', alignItems: 'center', marginRight: 16
-  },
-  tipTextContainer: { flex: 1 },
-  tipTitle: { fontSize: 18, fontWeight: '800', marginBottom: 2 },
-  tipText: { fontSize: 18, lineHeight: 24 },
-  wellnessSection: {
-    padding: 24, marginHorizontal: 20, marginBottom: 16, borderRadius: 24,
-    borderWidth: 1,
-  },
-  wellnessHeader: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, rowGap: 8 },
-  wellnessTitleGroup: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  wellnessTitle: { fontSize: 20, fontWeight: '800' },
-  wellnessGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, justifyContent: 'space-between' },
-  wellnessItem: { flexGrow: 1, flexBasis: 90, padding: 12, borderRadius: 20, alignItems: 'center', gap: 4 },
-  wellnessValue: { fontSize: 18, fontWeight: '900', marginTop: 4 },
-  wellnessLabel: { fontSize: 18, fontWeight: '700', textAlign: 'center' },
-  wellnessControls: { flexDirection: 'row', gap: 8, marginTop: 8 },
-  miniBtn: {
-    width: 32, height: 32, borderRadius: 16, backgroundColor: '#FFFFFF',
-    justifyContent: 'center', alignItems: 'center',
-    ...Platform.select({
-      web: { boxShadow: '0 2px 4px rgba(0,0,0,0.1)' },
-      android: { elevation: 2 }
-    })
-  },
-  motivationCard: {
-    padding: 20, borderRadius: 20,
-    borderWidth: 1, borderColor: '#FEF3C7',
-  },
-  healthInfoCard: {
-    marginHorizontal: 20,
-    marginBottom: 16,
-    padding: 20,
-    borderRadius: 24,
-    borderWidth: 1,
-  },
-  healthInfoText: {
-    fontSize: 18,
-    fontWeight: '600',
-    lineHeight: 24,
-  },
-  motivationHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
-  motivationTitle: { fontSize: 18, fontWeight: '800', color: '#B45309' },
-  motivationText: { fontSize: 18, color: '#92400E', lineHeight: 24, fontWeight: '500' },
-  dailyChallengeCard: {
-    marginHorizontal: 20, marginBottom: 16, borderRadius: 24,
-    overflow: 'hidden', borderWidth: 1
-  },
-  dailyChallengeGradient: { padding: 24 },
-  challengeIconRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 20 },
-  challengeIconCircle: { width: 48, height: 48, borderRadius: 24, justifyContent: 'center', alignItems: 'center', marginRight: 16 },
-  challengeTextGroup: { flex: 1 },
-  challengeTitle: { fontSize: 20, fontWeight: '900', marginBottom: 2 },
-  challengeDesc: { fontSize: 18, fontWeight: '600' },
-  completedBadge: { marginLeft: 12 },
-  challengeProgressRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  challengeDots: { flexDirection: 'row', gap: 8 },
-  challengeDot: { width: 40, height: 8, borderRadius: 4 },
-  challengeStatus: { fontSize: 18, fontWeight: '800' },
-  funSection: {
-    paddingVertical: 24, marginBottom: 16, borderRadius: 24,
-    marginHorizontal: 20,
-    ...Platform.select({
-      ios: {
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.05,
-        shadowRadius: 12,
-      },
-      android: {
-        elevation: 3,
-      },
-      web: {
-        boxShadow: '0 4px 12px rgba(0, 0, 0, 0.05)',
-      }
-    }),
-    borderWidth: 1,
-  },
-  funScrollContent: {
-    paddingHorizontal: 16,
-    flexGrow: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 16
-  },
-  funCard: {
-    borderRadius: 20, marginRight: 16, width: 220,
-    borderWidth: 1, borderColor: '#E2E8F0', overflow: 'hidden',
-    ...Platform.select({
-      ios: {
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.1,
-        shadowRadius: 8,
-      },
-      android: {
-        elevation: 3,
-      },
-      web: {
-        boxShadow: '0 4px 8px rgba(0, 0, 0, 0.1)',
-      }
-    })
-  },
-  funCardHeader: {
-    height: 100, justifyContent: 'center', alignItems: 'center'
+  consejoTitulo: { fontSize: T.fuente.destacado, fontWeight: '800', color: T.aviso.texto, marginBottom: 2 },
+  consejoTexto: { fontSize: T.fuente.cuerpo, lineHeight: 24, color: T.aviso.texto },
+
+  cardEj: { width: 210, marginRight: 12, borderRadius: 16, borderWidth: 1, borderColor: T.tarjetaBorde, overflow: 'hidden', backgroundColor: '#FFFFFF' },
+  cardEjCabeza: { height: 84, alignItems: 'center', justifyContent: 'center' },
+  cardEjCuerpo: { padding: 14, gap: 6 },
+  cardEjTitulo: { fontSize: T.fuente.destacado, fontWeight: '800', color: T.texto, minHeight: 46 },
+  cardEjTiempo: { fontSize: T.fuente.cuerpo, color: T.textoSuave, fontWeight: '600' },
+  razonFila: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  razonTexto: { flexShrink: 1, fontSize: T.fuente.chico, fontWeight: '700', color: '#047857' },
+  intensidad: { alignSelf: 'flex-start', paddingHorizontal: 12, paddingVertical: 4, borderRadius: 10 },
+  intensidadTexto: { fontSize: T.fuente.chico, fontWeight: '800' },
+
+  ejercicio: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' },
+  ejercicioIcono: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
+  ejercicioNombre: { fontSize: T.fuente.destacado, fontWeight: '700', color: T.texto },
+  ejercicioDetalle: { fontSize: T.fuente.cuerpo, color: T.textoSuave },
+  rutinaLista: { marginTop: 14, padding: 16, borderRadius: 14, backgroundColor: '#ECFDF5', borderWidth: 1, borderColor: '#6EE7B7' },
+  rutinaListaTitulo: { fontSize: T.fuente.destacado, fontWeight: '800', color: '#065F46', marginBottom: 4 },
+  rutinaListaTexto: { fontSize: T.fuente.cuerpo, color: '#065F46', lineHeight: 24 },
+
+  bienestarGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 8 },
+  bienestarItem: { flexGrow: 1, flexBasis: 120, padding: 14, borderRadius: 16, alignItems: 'center', gap: 4 },
+  bienestarValor: { fontSize: T.fuente.destacado, fontWeight: '900', color: T.texto, marginTop: 4, textAlign: 'center' },
+  bienestarEtiqueta: { fontSize: T.fuente.chico, fontWeight: '700', color: T.texto, textAlign: 'center' },
+  controles: { flexDirection: 'row', gap: 10, marginTop: 8 },
+  miniBoton: {
+    width: 40, height: 40, borderRadius: 20, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center',
+    ...Platform.select({ web: { boxShadow: '0 2px 4px rgba(0,0,0,0.12)', cursor: 'pointer' } as any, android: { elevation: 2 } }),
   },
 });
