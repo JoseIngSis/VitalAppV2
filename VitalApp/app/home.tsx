@@ -14,10 +14,11 @@ import { API_URL } from '../constants/config';
 import { fetchSeguro } from '../utils/api';
 import { inicioDeSemana, metaDiasSemana, META_DIAS_POR_DEFECTO } from '../utils/metas';
 import { Tarjeta, TextoTarjeta, Aviso, BotonPrincipal, BotonTexto } from '../components/vital';
-import { Hero, BloquesEstadisticas, PantallaCompleta, Columna } from '../components/hero';
+import { Hero, BloquesEstadisticas, PantallaCompleta, Columna, Rejilla } from '../components/hero';
 import { HERO_IMAGENES, HERO_INTERVALO_MS } from '../constants/heroImagenes';
 import { T } from '../constants/tema';
-
+import { SobreVitalApp, TarjetasSecciones } from '../components/inicio';
+import { SOBRE_PARRAFOS, SOBRE_IMAGEN, SOBRE_BOTON, SECCIONES } from '../constants/contenidoInicio';
 import { avisar, confirmar } from '../utils/dialogos';
 import { textoIntensidad, colorIntensidad } from '../utils/textos';
 import { evaluarEjercicio, cargarCondiciones, resumenCondiciones } from '../utils/condiciones';
@@ -649,9 +650,29 @@ export default function HomeScreen() {
         ]}
       />
 
-      <Columna>
-        <Text style={styles.pie}>Tus números de esta semana</Text>
+      <Text style={[styles.pie, { marginTop: 12 }]}>Tus números de esta semana</Text>
 
+      {/* ¿Qué es VitalApp? (textos en constants/contenidoInicio.ts) */}
+      <SobreVitalApp
+        parrafos={SOBRE_PARRAFOS}
+        imagen={SOBRE_IMAGEN}
+        botonTexto={SOBRE_BOTON.texto}
+        onBoton={() => router.push(SOBRE_BOTON.ruta as any)}
+      />
+
+      {/* Tarjetas de las secciones de la app */}
+      <TarjetasSecciones
+        titulo="Todo lo que puedes hacer"
+        subtitulo="Elige por dónde quieres empezar"
+        items={SECCIONES}
+        onPress={(ruta) => router.push(ruta as any)}
+      />
+
+      <Columna>
+
+        <Rejilla
+          izquierda={
+            <>
         {/* Tu plan de hoy */}
         <Tarjeta titulo="Tu plan de hoy">
           {nivelFuncional === null ? (
@@ -703,115 +724,10 @@ export default function HomeScreen() {
           </TouchableOpacity>
         </Tarjeta>
 
-        {/* Tu semana: meta + días con ejercicio */}
-        <Tarjeta onPress={irAEstadisticas}>
-          <View style={styles.filaEntre}>
-            <Text style={styles.tituloTarjeta}>Meta de la semana</Text>
-            <View style={styles.insignia}>
-              <Text style={styles.insigniaTexto}>{Math.min(diasHechos, META_DIAS)} de {META_DIAS}</Text>
-            </View>
-          </View>
-          <TextoTarjeta suave={false} style={{ fontWeight: '700', marginBottom: 10 }}>
-            {diasHechos >= META_DIAS ? '¡Cumpliste tu meta de la semana!' : `Haz ejercicio ${META_DIAS} días esta semana`}
-          </TextoTarjeta>
-          <View style={styles.barra}>
-            <View style={[styles.barraRelleno, { width: `${Math.min(progressPercentage, 100)}%` as any }, progressPercentage >= 100 && { backgroundColor: '#059669' }]} />
-          </View>
-          <View style={styles.dias}>
-            {dailySchedule.map((day, index) => (
-              <View
-                key={index}
-                style={[styles.dia, day.hecho && styles.diaHecho, day.active && styles.diaActivo, day.futuro && styles.diaFuturo]}
-                accessibilityLabel={`${day.day} ${day.date}${day.hecho ? ', hiciste ejercicio' : ''}`}
-              >
-                <Text style={[styles.diaTexto, day.active && { color: '#FFFFFF' }]}>{day.day}</Text>
-                <Text style={[styles.diaFecha, day.active && { color: '#FFFFFF' }, day.futuro && { color: T.textoSuave }]}>{day.date}</Text>
-                <Ionicons
-                  name={day.hecho ? 'checkmark-circle' : 'ellipse-outline'}
-                  size={18}
-                  color={day.hecho ? (day.active ? '#FFFFFF' : '#059669') : 'transparent'}
-                />
-              </View>
-            ))}
-          </View>
-          <Text style={styles.nota}>Los días con ✓ son los días en que hiciste ejercicio.</Text>
-        </Tarjeta>
 
-        {/* Consejo del día */}
-        <View style={styles.consejo}>
-          <Ionicons name="bulb" size={28} color={T.aviso.icono} />
-          <View style={{ flex: 1 }}>
-            <Text style={styles.consejoTitulo}>Consejo de bienestar</Text>
-            <Text style={styles.consejoTexto}>{dailyTip}</Text>
-          </View>
-        </View>
-
-        {nivelFuncional === 0 ? (
-          <>
-            <Aviso icono="medkit">
-              Por tu valoración, consulta a tu médico antes de hacer ejercicio. Cuando te autorice, repite la valoración para ver tus rutinas.
-            </Aviso>
-            <BotonPrincipal texto="Repetir la valoración" onPress={() => router.push('/valoracion')} />
-          </>
-        ) : (
-          <>
-            {/* Recomendados para ti */}
-            <Tarjeta>
-              <View style={styles.filaEntre}>
-                <Text style={styles.tituloTarjeta}>Recomendados para ti</Text>
-                <TouchableOpacity onPress={irAEjercicios} style={styles.enlaceWrap}>
-                  <Text style={styles.enlace}>Ver todos</Text>
-                </TouchableOpacity>
-              </View>
-              <TextoTarjeta style={{ marginBottom: 4 }}>
-                {`Según tu nivel (${NIVEL_EN_PALABRAS[nivelPermitido]?.nombre ?? nivelPermitido})${edadUsuario !== null ? `, tu edad (${edadUsuario})` : ''}${userConditions.length ? ` y: ${conditionSummary}` : ''}`}
-              </TextoTarjeta>
-              <TextoTarjeta style={{ fontSize: T.fuente.chico, marginBottom: 12 }}>{healthConditionNote}</TextoTarjeta>
-
-              <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                {recommendedWorkouts.map((workout, index) => (
-                  <TouchableOpacity key={index} style={styles.cardEj} activeOpacity={0.9} onPress={() => verDetalleWorkout(workout)}>
-                    <View style={[styles.cardEjCabeza, { backgroundColor: workout.color + '18' }]}>
-                      <Ionicons name={workout.icon as any} size={38} color={workout.color} />
-                    </View>
-                    <View style={styles.cardEjCuerpo}>
-                      <Text style={styles.cardEjTitulo} numberOfLines={2}>{workout.title}</Text>
-                      <View style={styles.razonFila}>
-                        <Ionicons name="checkmark-circle" size={16} color="#047857" />
-                        <Text style={styles.razonTexto} numberOfLines={2}>{workout.razon}</Text>
-                      </View>
-                      <Text style={styles.cardEjTiempo}>{workout.time}</Text>
-                      <View style={[styles.intensidad, { backgroundColor: colorIntensidad(workout.intensity, false).fondo }]}>
-                        <Text style={[styles.intensidadTexto, { color: colorIntensidad(workout.intensity, false).texto }]}>{textoIntensidad(workout.intensity)}</Text>
-                      </View>
-                    </View>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
-            </Tarjeta>
-
-            {/* Diversión con ritmo */}
-            {funWorkouts.length > 0 && (
-              <Tarjeta>
-                <Text style={styles.tituloTarjeta}>¡Diversión con ritmo! 💃</Text>
-                <TextoTarjeta style={{ marginBottom: 12 }}>Disfruta bailando mientras te cuidas</TextoTarjeta>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                  {funWorkouts.map((workout: any, index: number) => (
-                    <TouchableOpacity key={index} style={styles.cardEj} activeOpacity={0.9} onPress={() => verDetalleWorkout(workout)}>
-                      <View style={[styles.cardEjCabeza, { backgroundColor: '#E11D48' }]}>
-                        <Ionicons name={workout.icon as any} size={38} color="#FFFFFF" />
-                      </View>
-                      <View style={styles.cardEjCuerpo}>
-                        <Text style={styles.cardEjTitulo} numberOfLines={2}>{workout.title}</Text>
-                        <Text style={styles.cardEjTiempo}>{workout.time} de pura alegría</Text>
-                      </View>
-                    </TouchableOpacity>
-                  ))}
-                </ScrollView>
-              </Tarjeta>
-            )}
-
-            {/* Rutina del día */}
+              {nivelFuncional !== 0 && (
+                <>
+{/* Rutina del día */}
             <Tarjeta>
               <View style={styles.filaEntre}>
                 <Text style={[styles.tituloTarjeta, { flex: 1 }]}>{currentWorkout.title}</Text>
@@ -868,9 +784,128 @@ export default function HomeScreen() {
                 </TextoTarjeta>
               ) : null}
             </Tarjeta>
-          </>
-        )}
+          
+                </>
+              )}
+        {/* Tu semana: meta + días con ejercicio */}
+        <Tarjeta onPress={irAEstadisticas}>
+          <View style={styles.filaEntre}>
+            <Text style={styles.tituloTarjeta}>Meta de la semana</Text>
+            <View style={styles.insignia}>
+              <Text style={styles.insigniaTexto}>{Math.min(diasHechos, META_DIAS)} de {META_DIAS}</Text>
+            </View>
+          </View>
+          <TextoTarjeta suave={false} style={{ fontWeight: '700', marginBottom: 10 }}>
+            {diasHechos >= META_DIAS ? '¡Cumpliste tu meta de la semana!' : `Haz ejercicio ${META_DIAS} días esta semana`}
+          </TextoTarjeta>
+          <View style={styles.barra}>
+            <View style={[styles.barraRelleno, { width: `${Math.min(progressPercentage, 100)}%` as any }, progressPercentage >= 100 && { backgroundColor: '#059669' }]} />
+          </View>
+          <View style={styles.dias}>
+            {dailySchedule.map((day, index) => (
+              <View
+                key={index}
+                style={[styles.dia, day.hecho && styles.diaHecho, day.active && styles.diaActivo, day.futuro && styles.diaFuturo]}
+                accessibilityLabel={`${day.day} ${day.date}${day.hecho ? ', hiciste ejercicio' : ''}`}
+              >
+                <Text style={[styles.diaTexto, day.active && { color: '#FFFFFF' }]}>{day.day}</Text>
+                <Text style={[styles.diaFecha, day.active && { color: '#FFFFFF' }, day.futuro && { color: T.textoSuave }]}>{day.date}</Text>
+                <Ionicons
+                  name={day.hecho ? 'checkmark-circle' : 'ellipse-outline'}
+                  size={18}
+                  color={day.hecho ? (day.active ? '#FFFFFF' : '#059669') : 'transparent'}
+                />
+              </View>
+            ))}
+          </View>
+          <Text style={styles.nota}>Los días con ✓ son los días en que hiciste ejercicio.</Text>
+        </Tarjeta>
 
+
+            </>
+          }
+          derecha={
+            <>
+        {/* Consejo del día */}
+        <View style={styles.consejo}>
+          <Ionicons name="bulb" size={28} color={T.aviso.icono} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.consejoTitulo}>Consejo de bienestar</Text>
+            <Text style={styles.consejoTexto}>{dailyTip}</Text>
+          </View>
+        </View>
+
+
+              {nivelFuncional === 0 ? (
+                <>
+
+            <Aviso icono="medkit">
+              Por tu valoración, consulta a tu médico antes de hacer ejercicio. Cuando te autorice, repite la valoración para ver tus rutinas.
+            </Aviso>
+            <BotonPrincipal texto="Repetir la valoración" onPress={() => router.push('/valoracion')} />
+                </>
+              ) : (
+                <>
+{/* Recomendados para ti */}
+            <Tarjeta>
+              <View style={styles.filaEntre}>
+                <Text style={styles.tituloTarjeta}>Recomendados para ti</Text>
+                <TouchableOpacity onPress={irAEjercicios} style={styles.enlaceWrap}>
+                  <Text style={styles.enlace}>Ver todos</Text>
+                </TouchableOpacity>
+              </View>
+              <TextoTarjeta style={{ marginBottom: 4 }}>
+                {`Según tu nivel (${NIVEL_EN_PALABRAS[nivelPermitido]?.nombre ?? nivelPermitido})${edadUsuario !== null ? `, tu edad (${edadUsuario})` : ''}${userConditions.length ? ` y: ${conditionSummary}` : ''}`}
+              </TextoTarjeta>
+              <TextoTarjeta style={{ fontSize: T.fuente.chico, marginBottom: 12 }}>{healthConditionNote}</TextoTarjeta>
+
+              <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                {recommendedWorkouts.map((workout, index) => (
+                  <TouchableOpacity key={index} style={styles.cardEj} activeOpacity={0.9} onPress={() => verDetalleWorkout(workout)}>
+                    <View style={[styles.cardEjCabeza, { backgroundColor: workout.color + '18' }]}>
+                      <Ionicons name={workout.icon as any} size={38} color={workout.color} />
+                    </View>
+                    <View style={styles.cardEjCuerpo}>
+                      <Text style={styles.cardEjTitulo} numberOfLines={2}>{workout.title}</Text>
+                      <View style={styles.razonFila}>
+                        <Ionicons name="checkmark-circle" size={16} color="#047857" />
+                        <Text style={styles.razonTexto} numberOfLines={2}>{workout.razon}</Text>
+                      </View>
+                      <Text style={styles.cardEjTiempo}>{workout.time}</Text>
+                      <View style={[styles.intensidad, { backgroundColor: colorIntensidad(workout.intensity, false).fondo }]}>
+                        <Text style={[styles.intensidadTexto, { color: colorIntensidad(workout.intensity, false).texto }]}>{textoIntensidad(workout.intensity)}</Text>
+                      </View>
+                    </View>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            </Tarjeta>
+
+            
+{/* Diversión con ritmo */}
+            {funWorkouts.length > 0 && (
+              <Tarjeta>
+                <Text style={styles.tituloTarjeta}>¡Diversión con ritmo! 💃</Text>
+                <TextoTarjeta style={{ marginBottom: 12 }}>Disfruta bailando mientras te cuidas</TextoTarjeta>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                  {funWorkouts.map((workout: any, index: number) => (
+                    <TouchableOpacity key={index} style={styles.cardEj} activeOpacity={0.9} onPress={() => verDetalleWorkout(workout)}>
+                      <View style={[styles.cardEjCabeza, { backgroundColor: '#E11D48' }]}>
+                        <Ionicons name={workout.icon as any} size={38} color="#FFFFFF" />
+                      </View>
+                      <View style={styles.cardEjCuerpo}>
+                        <Text style={styles.cardEjTitulo} numberOfLines={2}>{workout.title}</Text>
+                        <Text style={styles.cardEjTiempo}>{workout.time} de pura alegría</Text>
+                      </View>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+              </Tarjeta>
+            )}
+
+            
+                </>
+              )}
         {/* Centro de bienestar */}
         <Tarjeta>
           <View style={styles.filaEntre}>
@@ -919,6 +954,11 @@ export default function HomeScreen() {
             </View>
           </View>
         </Tarjeta>
+
+
+            </>
+          }
+        />
 
         <BotonTexto texto="Cerrar sesión" onPress={cerrarSesion} />
       </Columna>

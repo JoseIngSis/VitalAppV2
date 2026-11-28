@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
     View, Text, StyleSheet, Image, Animated, TouchableOpacity, Platform, ImageSourcePropType,
-    SafeAreaView, ScrollView, StatusBar,
+    SafeAreaView, ScrollView, StatusBar, useWindowDimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { T } from '../constants/tema';
@@ -22,6 +22,8 @@ export function Hero({
     onBoton?: () => void;
     onPerfil?: () => void;
 }) {
+    const { width } = useWindowDimensions();
+    const grande = width >= 900;
     const [idx, setIdx] = useState(0);
     // Un valor de opacidad por imagen; solo la actual vale 1
     const fades = useRef(imagenes.map((_, i) => new Animated.Value(i === 0 ? 1 : 0))).current;
@@ -39,7 +41,7 @@ export function Hero({
     }, [idx]);
 
     return (
-        <View style={h.contenedor}>
+        <View style={[h.contenedor, { minHeight: grande ? 500 : 400 }]}>
             {imagenes.map((src, i) => (
                 <Animated.Image
                     key={i}
@@ -59,7 +61,7 @@ export function Hero({
 
             <View style={h.contenido}>
                 {saludo ? <Text style={h.saludo}>{saludo}</Text> : null}
-                <Text style={h.marca}>
+                <Text style={[h.marca, grande && { fontSize: 76 }]}>
                     Vital<Text style={{ color: T.acento }}>App</Text>
                 </Text>
                 {frase ? <Text style={h.frase}>{frase}</Text> : null}
@@ -102,8 +104,10 @@ export function BloquesEstadisticas({ items, onPress }: { items: BloqueEstadisti
                 const e = estilos[i];
                 return (
                     <View key={it.texto} style={[h.bloque, { backgroundColor: e.fondo }]}>
-                        <Ionicons name={it.icono} size={26} color={e.texto} />
-                        <Text style={[h.bloqueValor, { color: e.texto }]}>{it.valor}</Text>
+                        <View style={h.bloqueFila}>
+                            <Ionicons name={it.icono} size={18} color={e.texto} />
+                            <Text style={[h.bloqueValor, { color: e.texto }]}>{it.valor}</Text>
+                        </View>
                         <Text style={[h.bloqueTexto, { color: e.suave }]}>{it.texto}</Text>
                     </View>
                 );
@@ -134,7 +138,25 @@ export function PantallaCompleta({ children, refreshControl, menu }: {
 
 /** Columna centrada para el contenido que va debajo del banner. */
 export function Columna({ children }: { children: React.ReactNode }) {
-    return <View style={h.columna}>{children}</View>;
+    const { width } = useWindowDimensions();
+    return <View style={[h.columna, width >= ANCHO_DOS_COLUMNAS && { maxWidth: 1100 }]}>{children}</View>;
+}
+
+const ANCHO_DOS_COLUMNAS = 900;
+
+/**
+ * Reparte el contenido en dos columnas cuando la pantalla es ancha y en una sola
+ * (izquierda y luego derecha) en celular. Así las tarjetas aprovechan el ancho.
+ */
+export function Rejilla({ izquierda, derecha }: { izquierda: React.ReactNode; derecha: React.ReactNode }) {
+    const { width } = useWindowDimensions();
+    if (width < ANCHO_DOS_COLUMNAS) return <>{izquierda}{derecha}</>;
+    return (
+        <View style={{ flexDirection: 'row', gap: 18, alignItems: 'flex-start' }}>
+            <View style={{ flex: 1, minWidth: 0 }}>{izquierda}</View>
+            <View style={{ flex: 1, minWidth: 0 }}>{derecha}</View>
+        </View>
+    );
 }
 
 const h = StyleSheet.create({
@@ -143,10 +165,10 @@ const h = StyleSheet.create({
         ...Platform.select({ web: { backgroundImage: `linear-gradient(135deg, ${T.fondoClaro} 0%, ${T.fondo} 70%)` } as any }),
     },
     velo: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(10,18,48,0.55)' },
-    contenido: { alignItems: 'center', paddingHorizontal: 20, paddingVertical: 44 },
+    contenido: { alignItems: 'center', paddingHorizontal: 20, paddingVertical: 64 },
     saludo: { fontSize: T.fuente.destacado, color: T.textoSobreFondoSuave, fontWeight: '600', marginBottom: 4 },
     marca: { fontSize: 56, fontWeight: '900', color: '#FFFFFF', letterSpacing: -1, textAlign: 'center' },
-    frase: { fontSize: 20, color: '#FFFFFF', textAlign: 'center', marginTop: 6, maxWidth: 520, lineHeight: 28 },
+    frase: { fontSize: 22, color: '#FFFFFF', textAlign: 'center', marginTop: 6, maxWidth: 520, lineHeight: 28 },
     boton: {
         flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 22,
         backgroundColor: '#FFFFFF', borderRadius: 999, paddingVertical: 14, paddingHorizontal: 26,
@@ -163,9 +185,10 @@ const h = StyleSheet.create({
     puntoActivo: { width: 24, backgroundColor: '#FFFFFF' },
 
     bloques: { width: '100%', flexDirection: 'row' },
-    bloque: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 26, paddingHorizontal: 8, gap: 4 },
-    bloqueValor: { fontSize: 34, fontWeight: '900' },
-    bloqueTexto: { fontSize: T.fuente.cuerpo, fontWeight: '700', textAlign: 'center' },
+    bloque: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 8, paddingHorizontal: 8 },
+    bloqueFila: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    bloqueValor: { fontSize: 22, fontWeight: '900' },
+    bloqueTexto: { fontSize: 14, fontWeight: '700', textAlign: 'center' },
 
     safe: {
         flex: 1, backgroundColor: T.fondo,

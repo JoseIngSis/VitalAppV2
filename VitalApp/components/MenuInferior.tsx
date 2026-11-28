@@ -30,6 +30,7 @@ export default function MenuInferior() {
     return () => window.removeEventListener('tamanoLetra', alCambiar);
   }, []);
   const isDesktop = width >= 768;
+  if (isDesktop) return null; 
   // Ancho real de cada botón; la etiqueta más larga de una palabra («Ejercicios») mide ~4.4 veces
   // el tamaño de letra. La letra crece con la ampliación, pero nunca baja de 16 px reales ni
   // excede lo que cabe sin partir la palabra.
