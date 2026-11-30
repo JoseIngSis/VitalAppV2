@@ -911,6 +911,8 @@ app.get('/api/exercises', async (req, res) => {
 // ============================================
 // Ejercicios que un usuario puede ver: RN03 (nivel), edad, peso y RN06 (activo y con fuente).
 // Lo usan el catálogo y las rutinas del día, para que ambos apliquen el mismo criterio.
+// Devuelve TODOS los videos activos; los que superan el nivel del usuario van marcados
+// como bloqueados para que el frontend los muestre con candado.
 async function ejerciciosPermitidos(idUsuario) {
     const [users] = await pool.query(
         `SELECT TIMESTAMPDIFF(YEAR, fecha_nacimiento, CURDATE()) AS edad, peso, nivel_funcional
@@ -923,6 +925,7 @@ async function ejerciciosPermitidos(idUsuario) {
     if (nivel_funcional === null || nivel_funcional === 0) {
         return { nivel: nivel_funcional, exercises: [] };
     }
+    // Traer TODOS los videos activos con fuente documental (sin filtrar por nivel)
     const [rows] = await pool.query(
         `SELECT id_video, nombre_video, descripcion, categoria, subcategoria,
                 dificultad, duracion_min, link_video, url_miniatura,
@@ -931,15 +934,14 @@ async function ejerciciosPermitidos(idUsuario) {
          FROM videos
          WHERE activo = 1
            AND fuente_documental IS NOT NULL AND fuente_documental <> ''
-           AND nivel_funcional <= ?
-           AND edad_minima <= ?
-           AND edad_maxima >= ?
-           AND (peso_maximo_recomendado IS NULL OR peso_maximo_recomendado = 0
-                OR ? IS NULL OR peso_maximo_recomendado >= ?)
-         ORDER BY nivel_funcional ASC, dificultad ASC`,
-        [nivel_funcional, edad, edad, peso, peso]
+         ORDER BY nivel_funcional ASC, dificultad ASC`
     );
-    return { nivel: nivel_funcional, exercises: rows };
+    // Marcar cada ejercicio: bloqueado si supera el nivel del usuario
+    const exercises = rows.map(e => ({
+        ...e,
+        bloqueado: e.nivel_funcional > nivel_funcional
+    }));
+    return { nivel: nivel_funcional, exercises };
 }
 
 app.get('/api/exercises/user/:id', async (req, res) => {
@@ -979,7 +981,7 @@ app.get('/api/rutinas', async (req, res) => {
         if (!permitido || !permitido.nivel) {
             return res.json({ success: true, rutinas: [], nivel: permitido ? permitido.nivel : null });
         }
-        const porId = new Map(permitido.exercises.map(e => [e.id_video, e]));
+        const porId = new Map(permitido.exercises.filter(e => !e.bloqueado).map(e => [e.id_video, e]));
         const [rutinas] = await pool.query(
             `SELECT id_rutina, titulo, descripcion, categoria, nivel_funcional
              FROM rutinas WHERE activo = 1 AND nivel_funcional <= ? ORDER BY id_rutina`,
