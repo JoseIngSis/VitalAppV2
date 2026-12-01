@@ -321,6 +321,19 @@ export default function LoginScreen() {
     // Token temporal (5 min) que entrega el backend tras la contraseña; se canjea con el código de la app autenticadora
     const [tempMfaToken, setTempMfaToken] = useState<string | null>(null);
     const router = useRouter();
+    const scrollViewRef = useRef<ScrollView>(null);
+    const [scrollInfo, setScrollInfo] = useState({ y: 0, contentH: 0, layoutH: 0 });
+
+    const hayDesbordamiento = scrollInfo.contentH > scrollInfo.layoutH + 40;
+    const cercaDelFondo = scrollInfo.y + scrollInfo.layoutH >= scrollInfo.contentH - 60;
+
+    const scrollRapido = (hacia: 'abajo' | 'arriba') => {
+        if (hacia === 'abajo') {
+            scrollViewRef.current?.scrollToEnd({ animated: true });
+        } else {
+            scrollViewRef.current?.scrollTo({ y: 0, animated: true });
+        }
+    };
 
     // ── GOOGLE SSO HOOK ───────────────────────────────────────────────────────
     const [request, response, promptAsync] = Google.useIdTokenAuthRequest({
@@ -523,12 +536,27 @@ export default function LoginScreen() {
                 keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
             >
                 <ScrollView
-                    style={{ flex: 1, width: '100%' }}
-                    contentContainerStyle={[st.scroll, { flexGrow: 1, paddingBottom: 60 }, isRegistering && { justifyContent: 'flex-start' }]}
+                    ref={scrollViewRef}
+                    style={[{ flex: 1, width: '100%' }, isWeb ? ({ scrollBehavior: 'smooth', WebkitOverflowScrolling: 'touch' } as any) : null]}
+                    contentContainerStyle={[st.scroll, { flexGrow: 1, paddingBottom: 90 }, isRegistering && { justifyContent: 'flex-start' }]}
                     showsVerticalScrollIndicator={true}
                     keyboardShouldPersistTaps="handled"
                     bounces={true}
                     overScrollMode="always"
+                    scrollEventThrottle={16}
+                    onContentSizeChange={(_, h) => setScrollInfo(prev => ({ ...prev, contentH: h }))}
+                    onLayout={(e) => {
+                        const h = e.nativeEvent.layout.height;
+                        setScrollInfo(prev => ({ ...prev, layoutH: h }));
+                    }}
+                    onScroll={(e) => {
+                        const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
+                        setScrollInfo({
+                            y: contentOffset.y,
+                            contentH: contentSize.height,
+                            layoutH: layoutMeasurement.height,
+                        });
+                    }}
                 >
                     {/* Logo */}
                     <View style={st.logoZone}>
@@ -689,7 +717,10 @@ export default function LoginScreen() {
 
                                 <TouchableOpacity
                                     style={st.switchRow}
-                                    onPress={() => setIsRegistering(!isRegistering)}
+                                    onPress={() => {
+                                        setIsRegistering(!isRegistering);
+                                        setTimeout(() => scrollRapido('arriba'), 50);
+                                    }}
                                     activeOpacity={0.7}
                                 >
                                     <Text style={st.switchTxt}>
@@ -705,6 +736,31 @@ export default function LoginScreen() {
 
                     <View style={{ height: 32 }} />
                 </ScrollView>
+
+                {hayDesbordamiento && (
+                    <TouchableOpacity
+                        style={st.fabScroll}
+                        onPress={() => scrollRapido(cercaDelFondo ? 'arriba' : 'abajo')}
+                        activeOpacity={0.85}
+                        accessibilityLabel={cercaDelFondo ? 'Subir al inicio' : 'Bajar rápido'}
+                    >
+                        <LinearGradient
+                            colors={['#2563EB', '#1D4ED8']}
+                            start={{ x: 0, y: 0 }}
+                            end={{ x: 1, y: 1 }}
+                            style={st.fabScrollGrad}
+                        >
+                            <Ionicons
+                                name={cercaDelFondo ? 'arrow-up' : 'arrow-down'}
+                                size={18}
+                                color="#FFFFFF"
+                            />
+                            <Text style={st.fabScrollTxt}>
+                                {cercaDelFondo ? 'Subir' : 'Bajar'}
+                            </Text>
+                        </LinearGradient>
+                    </TouchableOpacity>
+                )}
             </KeyboardAvoidingView>
         </Background>
     );
@@ -960,5 +1016,33 @@ const st = StyleSheet.create({
         fontSize: isWeb ? 18 : 18,
         fontWeight: '700',
         color: '#333333'
+    },
+    fabScroll: {
+        position: 'absolute',
+        right: 20,
+        bottom: 24,
+        zIndex: 50,
+        borderRadius: 999,
+        overflow: 'hidden',
+        ...Platform.select({
+            ios: { shadowColor: '#1D4ED8', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.45, shadowRadius: 12 },
+            android: { elevation: 10 },
+            web: { boxShadow: '0 8px 24px rgba(29, 78, 216, 0.45)', cursor: 'pointer' as any },
+        }),
+    },
+    fabScrollGrad: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        paddingHorizontal: 16,
+        paddingVertical: 12,
+        borderRadius: 999,
+        borderWidth: 1,
+        borderColor: 'rgba(147, 197, 253, 0.45)',
+    },
+    fabScrollTxt: {
+        color: '#FFFFFF',
+        fontSize: 15,
+        fontWeight: '800',
     }
 });

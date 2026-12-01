@@ -1358,6 +1358,41 @@ app.get('/api/cuidador/adultos', async (req, res) => {
     }
 });
 
+async function resumenPorPeriodo(idUsuario, condicionSql) {
+    const [[totales]] = await pool.query(
+        `SELECT COUNT(*) AS sesiones,
+                COALESCE(SUM(completado = 1), 0) AS completadas,
+                COALESCE(SUM(completado = 0), 0) AS detenidas,
+                COALESCE(ROUND(SUM(CASE WHEN completado = 1 THEN duracion_segundos ELSE 0 END) / 60), 0) AS minutos,
+                COALESCE(ROUND(SUM(CASE WHEN completado = 1 THEN calorias_quemadas ELSE 0 END)), 0) AS calorias,
+                ROUND(AVG(nivel_esfuerzo), 1) AS esfuerzo_promedio
+         FROM ejercicio_realizado
+         WHERE id_usuario = ? AND ${condicionSql}`,
+        [idUsuario]
+    );
+    const [sesiones] = await pool.query(
+        `SELECT COALESCE(v.nombre_video, er.nombre_ejercicio) AS ejercicio, er.fecha_hora_inicio,
+                er.duracion_segundos, er.calorias_quemadas, er.nivel_esfuerzo, er.completado, er.comentarios
+         FROM ejercicio_realizado er
+         LEFT JOIN videos v ON v.id_video = er.id_video
+         WHERE er.id_usuario = ? AND ${condicionSql}
+         ORDER BY er.fecha_hora_inicio DESC
+         LIMIT 50`,
+        [idUsuario]
+    );
+    return {
+        totales: {
+            sesiones: Number(totales.sesiones),
+            completadas: Number(totales.completadas),
+            detenidas: Number(totales.detenidas),
+            minutos: Number(totales.minutos),
+            calorias: Number(totales.calorias),
+            esfuerzo_promedio: totales.esfuerzo_promedio === null ? null : Number(totales.esfuerzo_promedio),
+        },
+        sesiones,
+    };
+}
+
 app.get('/api/cuidador/adultos/:idAdulto/progreso', async (req, res) => {
     try {
         const [rows] = await pool.query(
@@ -1369,9 +1404,13 @@ app.get('/api/cuidador/adultos/:idAdulto/progreso', async (req, res) => {
         if (!puedeVerAdulto(rows[0], req.user.id)) {
             return res.status(403).json({ success: false, message: 'No tienes autorización para ver a esta persona' });
         }
+        const [[adulto]] = await pool.query(
+            `SELECT id_usuario, nombre, TIMESTAMPDIFF(YEAR, fecha_nacimiento, CURDATE()) AS edad, nivel_funcional FROM usuarios WHERE id_usuario = ? LIMIT 1`,
+            [req.params.idAdulto]
+        );
         const [sesiones] = await pool.query(
             `SELECT COALESCE(v.nombre_video, er.nombre_ejercicio) AS ejercicio, er.fecha_hora_inicio,
-                    er.duracion_segundos, er.nivel_esfuerzo, er.completado, er.comentarios
+                    er.duracion_segundos, er.calorias_quemadas, er.nivel_esfuerzo, er.completado, er.comentarios
              FROM ejercicio_realizado er
              LEFT JOIN videos v ON v.id_video = er.id_video
              WHERE er.id_usuario = ?
@@ -1379,7 +1418,18 @@ app.get('/api/cuidador/adultos/:idAdulto/progreso', async (req, res) => {
              LIMIT 10`,
             [req.params.idAdulto]
         );
-        res.json({ success: true, ...(await resumenProgreso(req.params.idAdulto)), sesiones });
+        const [dia, semanaPeriodo, mes] = await Promise.all([
+            resumenPorPeriodo(req.params.idAdulto, 'DATE(fecha_hora_inicio) = CURDATE()'),
+            resumenPorPeriodo(req.params.idAdulto, 'YEARWEEK(fecha_hora_inicio, 1) = YEARWEEK(CURDATE(), 1)'),
+            resumenPorPeriodo(req.params.idAdulto, 'YEAR(fecha_hora_inicio) = YEAR(CURDATE()) AND MONTH(fecha_hora_inicio) = MONTH(CURDATE())'),
+        ]);
+        res.json({
+            success: true,
+            adulto: adulto || null,
+            ...(await resumenProgreso(req.params.idAdulto)),
+            sesiones,
+            periodos: { dia, semana: semanaPeriodo, mes },
+        });
     } catch (error) {
         console.error(' Error al obtener progreso para cuidador:', error);
         res.status(500).json({ success: false, message: 'Error del servidor' });

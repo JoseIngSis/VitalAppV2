@@ -120,17 +120,56 @@ export function BloquesEstadisticas({ items, onPress }: { items: BloqueEstadisti
 export function PantallaCompleta({ children, refreshControl, menu }: {
     children: React.ReactNode; refreshControl?: React.ReactElement<any>; menu?: React.ReactNode;
 }) {
+    const scrollRef = useRef<ScrollView>(null);
+    const [scrollInfo, setScrollInfo] = useState({ y: 0, contentH: 0, layoutH: 0 });
+    const hayDesbordamiento = scrollInfo.contentH > scrollInfo.layoutH + 40;
+    const cercaDelFondo = scrollInfo.y + scrollInfo.layoutH >= scrollInfo.contentH - 80;
+
+    const scrollRapido = (hacia: 'abajo' | 'arriba') => {
+        if (hacia === 'abajo') {
+            scrollRef.current?.scrollToEnd({ animated: true });
+        } else {
+            scrollRef.current?.scrollTo({ y: 0, animated: true });
+        }
+    };
+
     return (
         <SafeAreaView style={h.safe}>
             <StatusBar barStyle="light-content" backgroundColor={T.fondo} />
             <ScrollView
-                style={{ flex: 1 }}
+                ref={scrollRef}
+                style={[{ flex: 1 }, Platform.OS === 'web' ? ({ scrollBehavior: 'smooth' } as any) : null]}
                 contentContainerStyle={{ flexGrow: 1, paddingBottom: 150 }}
-                showsVerticalScrollIndicator={false}
+                showsVerticalScrollIndicator={true}
+                scrollEventThrottle={16}
+                onContentSizeChange={(_, contentH) => setScrollInfo(prev => ({ ...prev, contentH }))}
+                onLayout={(e) => {
+                    const layoutH = e.nativeEvent.layout.height;
+                    setScrollInfo(prev => ({ ...prev, layoutH }));
+                }}
+                onScroll={(e) => {
+                    const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
+                    setScrollInfo({
+                        y: contentOffset.y,
+                        contentH: contentSize.height,
+                        layoutH: layoutMeasurement.height,
+                    });
+                }}
                 refreshControl={refreshControl}
             >
                 {children}
             </ScrollView>
+            {hayDesbordamiento && (
+                <TouchableOpacity
+                    style={[h.fabScroll, { bottom: menu ? 96 : 24 }]}
+                    onPress={() => scrollRapido(cercaDelFondo ? 'arriba' : 'abajo')}
+                    activeOpacity={0.85}
+                    accessibilityLabel={cercaDelFondo ? 'Subir al inicio' : 'Bajar rápido'}
+                >
+                    <Ionicons name={cercaDelFondo ? 'arrow-up' : 'arrow-down'} size={18} color="#FFFFFF" />
+                    <Text style={h.fabScrollTxt}>{cercaDelFondo ? 'Subir' : 'Bajar'}</Text>
+                </TouchableOpacity>
+            )}
             {menu}
         </SafeAreaView>
     );
@@ -195,4 +234,24 @@ const h = StyleSheet.create({
         ...Platform.select({ web: { backgroundImage: `linear-gradient(180deg, ${T.fondoClaro} 0%, ${T.fondo} 55%)` } as any }),
     },
     columna: { width: '100%', maxWidth: T.anchoMax, alignSelf: 'center', paddingHorizontal: 18, paddingTop: 18 },
+    fabScroll: {
+        position: 'absolute',
+        right: 20,
+        zIndex: 50,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        backgroundColor: '#2563EB',
+        paddingHorizontal: 16,
+        paddingVertical: 12,
+        borderRadius: 999,
+        borderWidth: 1,
+        borderColor: 'rgba(147, 197, 253, 0.55)',
+        ...Platform.select({
+            web: { boxShadow: '0 8px 24px rgba(29, 78, 216, 0.45)', cursor: 'pointer' as any },
+            ios: { shadowColor: '#1D4ED8', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.4, shadowRadius: 10 },
+            android: { elevation: 8 },
+        }),
+    },
+    fabScrollTxt: { color: '#FFFFFF', fontSize: 15, fontWeight: '800' },
 });
