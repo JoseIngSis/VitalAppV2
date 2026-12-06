@@ -12,7 +12,8 @@ import { leerTamanoLetra, aplicarTamanoLetra } from "../utils/tamanoLetra";
 import AlarmaGlobal from "../components/AlarmaGlobal";
 
 // Pantallas que se pueden ver sin haber iniciado sesión
-const PANTALLAS_ANCHAS = ["login", "consentimiento", "valoracion", "cuidador", "home"];
+// Línea 12 de app/_layout.tsx:
+const PANTALLAS_ANCHAS = ["login", "consentimiento", "valoracion", "cuidador", "home", "ejercicios", "estadisticas", "enfermedades", "recordatorios", "mis-datos", "perfil" ];
 
 const RUTAS_PUBLICAS = ["/", "/login"];
 
