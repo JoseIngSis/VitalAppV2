@@ -3,23 +3,20 @@ import {
     View,
     Text,
     StyleSheet,
-    ScrollView,
     TouchableOpacity,
-    SafeAreaView,
     Switch,
     Alert,
     ActivityIndicator,
     Modal,
     TextInput,
-    StatusBar,
     Platform
 } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import MenuInferior from '../components/MenuInferior';
-import { useTheme } from '../hooks/useTheme';
+import { PantallaCompleta, Columna, Rejilla } from '../components/hero';
+import { T } from '../constants/tema';
 import { API_URL } from '../constants/config';
 import { fetchSeguro } from '../utils/api';
 import { avisar } from '../utils/dialogos';
@@ -45,7 +42,6 @@ interface Recordatorio {
 
 export default function RecordatoriosScreen() {
     const router = useRouter();
-    const { colors } = useTheme();
     const [cargando, setCargando] = useState(true);
     const [notificacionesActivas, setNotificacionesActivas] = useState(true);
     const [recordatorios, setRecordatorios] = useState<Recordatorio[]>([]);
@@ -94,7 +90,6 @@ export default function RecordatoriosScreen() {
         setPermisoNativo(estadoPermisoNotificaciones());
         if (ok) {
             avisar('Notificaciones activas', 'Ahora recibirás avisos en tu pantalla cuando sea hora de tu ejercicio.');
-            // Disparar prueba para que el usuario vea el aviso en pantalla de inmediato
             if (Platform.OS === 'web' && typeof (window as any).probarAlarmaVitalApp === 'function') {
                 (window as any).probarAlarmaVitalApp('Aviso en pantalla activado');
             }
@@ -109,7 +104,6 @@ export default function RecordatoriosScreen() {
         }, [])
     );
 
-    // RF13: los recordatorios se guardan en la BD; AsyncStorage queda como copia sin conexión
     const subirRecordatorios = async (lista: Recordatorio[]) => {
         try {
             await fetchSeguro(`${API_URL}/recordatorios`, {
@@ -138,7 +132,6 @@ export default function RecordatoriosScreen() {
             }
 
             if (!lista) {
-                // Primera vez: se suben los locales o, si no hay, los recordatorios por defecto
                 lista = locales ?? [
                     { id: 1, hora: '09:00', activo: true, dias: ['L', 'M', 'X', 'J', 'V'], label: 'Rutina matutina' },
                     { id: 2, hora: '18:00', activo: true, dias: ['L', 'M', 'X', 'J', 'V'], label: 'Ejercicio vespertino' },
@@ -146,7 +139,6 @@ export default function RecordatoriosScreen() {
                 await subirRecordatorios(lista);
             }
 
-            // Normalizar horas (por ejemplo "3:47" -> "03:47")
             const listaNormalizada = lista.map(r => ({
                 ...r,
                 hora: normalizarHora24(r.hora),
@@ -207,8 +199,8 @@ export default function RecordatoriosScreen() {
     };
 
     const agregarRecordatorio = async () => {
-        let hNum = parseInt(horaInput, 10);
-        let mNum = parseInt(minutosInput, 10);
+        const hNum = parseInt(horaInput, 10);
+        const mNum = parseInt(minutosInput, 10);
 
         if (isNaN(hNum) || hNum < 1 || hNum > 12) {
             avisar('Hora inválida', 'La hora debe ser un número del 1 al 12.');
@@ -219,7 +211,6 @@ export default function RecordatoriosScreen() {
             return;
         }
 
-        // Convertir de 12 horas (AM/PM) a 24 horas estándar para la alarma
         let h24 = hNum;
         if (periodoInput === 'PM' && h24 !== 12) h24 += 12;
         if (periodoInput === 'AM' && h24 === 12) h24 = 0;
@@ -274,247 +265,297 @@ export default function RecordatoriosScreen() {
 
     if (cargando) {
         return (
-            <View style={styles.centeredContainer}>
-                <ActivityIndicator size="large" color="#2563EB" />
-                <Text style={styles.loadingText}>Cargando recordatorios...</Text>
-            </View>
+            <PantallaCompleta menu={<MenuInferior />}>
+                <View style={styles.centeredContainer}>
+                    <ActivityIndicator size="large" color={T.acento} />
+                    <Text style={styles.loadingText}>Cargando recordatorios...</Text>
+                </View>
+            </PantallaCompleta>
         );
     }
 
-    return (
-        <SafeAreaView style={styles.safeArea}>
-            <StatusBar barStyle="light-content" backgroundColor="#1E3A8A" />
-
-            {/* Header Premium */}
-            <LinearGradient
-                colors={['#1E3A8A', '#2563EB']}
-                style={styles.headerGradient}
-            >
-                <View style={styles.headerTop}>
-                    <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-                        <Ionicons name="arrow-back" size={28} color="#FFFFFF" />
-                    </TouchableOpacity>
-                    <Text style={styles.headerTitle}>Recordatorios</Text>
-                    <TouchableOpacity onPress={abrirModalNuevo} style={styles.addBtn}>
-                        <Ionicons name="add" size={24} color="#1E3A8A" />
-                    </TouchableOpacity>
-                </View>
-                <Text style={styles.headerSubtitle}>Programa tus horarios de ejercicio</Text>
-            </LinearGradient>
-
-            <ScrollView 
-                style={styles.container} 
-                contentContainerStyle={[styles.scrollContent, { flexGrow: 1 }]} 
-                showsVerticalScrollIndicator={true}
-                bounces={true}
-                overScrollMode="always"
-                keyboardShouldPersistTaps="handled"
-            >
-                {/* Toggle global */}
-                <View style={styles.globalCard}>
-                    <View style={styles.globalInfo}>
-                        <View style={[styles.globalIcon, { backgroundColor: '#EFF6FF' }]}>
-                            <Ionicons name="notifications" size={28} color="#2563EB" />
-                        </View>
-                        <View style={{ flex: 1 }}>
-                            <Text style={styles.globalTitle}>Notificaciones</Text>
-                            <Text style={styles.globalSubtitle}>Recibir avisos diarios en este horario</Text>
-                        </View>
+    // Columna Izquierda: Ajustes de notificación, avisos en pantalla, volumen y consejo
+    const columnaConfiguracion = (
+        <View style={{ gap: 18 }}>
+            {/* Interruptor global */}
+            <View style={styles.card}>
+                <View style={styles.globalRow}>
+                    <View style={styles.iconCircleBlue}>
+                        <Ionicons name="notifications" size={28} color={T.primario} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                        <Text style={styles.cardTitle}>Notificaciones</Text>
+                        <Text style={styles.cardSub}>Recibir avisos diarios en estos horarios</Text>
                     </View>
                     <Switch
                         value={notificacionesActivas}
                         onValueChange={toggleNotificacionesGlobal}
                         trackColor={{ false: '#CBD5E1', true: '#93C5FD' }}
-                        thumbColor={notificacionesActivas ? '#2563EB' : '#F8FAFC'}
+                        thumbColor={notificacionesActivas ? T.primario : '#F8FAFC'}
                     />
                 </View>
+            </View>
 
-                {/* Banner de permisos / avisos en pantalla */}
-                <TouchableOpacity
-                    style={styles.bannerPermiso}
-                    onPress={activarPermisosNativos}
-                    activeOpacity={0.85}
-                >
-                    <View style={styles.bannerPermisoIcono}>
-                        <Ionicons name="desktop-outline" size={22} color="#D97706" />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                        <Text style={styles.bannerPermisoTitulo}>
-                            {permisoNativo === 'granted' ? 'Avisos en pantalla activados ✓' : 'Activar avisos en pantalla'}
-                        </Text>
-                        <Text style={styles.bannerPermisoSub}>
-                            {permisoNativo === 'granted'
-                                ? 'Toca para ver una prueba de cómo aparecerá tu recordatorio'
-                                : 'Recibe avisos visuales aunque estés en otra pestaña o ventana'}
-                        </Text>
-                    </View>
-                    <Ionicons name="play-circle-outline" size={24} color="#D97706" />
-                </TouchableOpacity>
-
-                {/* Tarjeta de Sonido y Voz de Alarma con CONTROL DE VOLUMEN */}
-                <View style={styles.cardPrueba}>
-                    <View style={styles.soundHeaderRow}>
-                        <View style={{ flex: 1, marginRight: 10 }}>
-                            <Text style={styles.cardPruebaTitulo}>Sonido y Voz de Alarma</Text>
-                            <Text style={styles.cardPruebaSub}>Ajusta el volumen y prueba tu aviso</Text>
-                        </View>
-                        <TouchableOpacity 
-                            style={[styles.btnProbar, probando && styles.btnProbarActivo]} 
-                            onPress={probarAlarma} 
-                            activeOpacity={0.8}
-                        >
-                            <Ionicons name={probando ? "volume-high" : "volume-medium"} size={18} color={probando ? "#FFFFFF" : "#2563EB"} />
-                            <Text style={[styles.btnProbarTxt, probando && styles.btnProbarTxtActivo]}>
-                                {probando ? 'Sonando...' : 'Probar'}
-                            </Text>
-                        </TouchableOpacity>
-                    </View>
-
-                    {/* Controles para BAJAR o SUBIR el volumen sin teclado */}
-                    <View style={styles.volumenBox}>
-                        <Text style={styles.volumenLabel}>Volumen de la voz:</Text>
-                        <View style={styles.volumenControles}>
-                            <TouchableOpacity 
-                                style={styles.btnVolumenPaso}
-                                onPress={() => cambiarVolumen(-0.1)}
-                                activeOpacity={0.7}
-                            >
-                                <Ionicons name="volume-low" size={18} color="#475569" />
-                                <Text style={styles.btnVolumenTxt}>Bajar</Text>
-                            </TouchableOpacity>
-
-                            {/* Barra visual de volumen */}
-                            <View style={styles.volumenBarraContenedor}>
-                                <View style={[styles.volumenBarraRelleno, { width: `${Math.round(volumen * 100)}%` }]} />
-                                <Text style={styles.volumenPorcentajeTxt}>
-                                    {Math.round(volumen * 100)}%
-                                </Text>
-                            </View>
-
-                            <TouchableOpacity 
-                                style={styles.btnVolumenPaso}
-                                onPress={() => cambiarVolumen(0.1)}
-                                activeOpacity={0.7}
-                            >
-                                <Ionicons name="volume-high" size={18} color="#2563EB" />
-                                <Text style={[styles.btnVolumenTxt, { color: '#2563EB' }]}>Subir</Text>
-                            </TouchableOpacity>
-                        </View>
-                    </View>
+            {/* Banner de permisos / avisos en pantalla */}
+            <TouchableOpacity
+                style={styles.cardAviso}
+                onPress={activarPermisosNativos}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+            >
+                <View style={styles.iconCircleAmber}>
+                    <Ionicons name="desktop-outline" size={26} color="#B45309" />
                 </View>
-
-                {/* Lista de recordatorios */}
-                <Text style={styles.sectionTitle}>Horarios programados</Text>
-                
-                {recordatorios.length === 0 ? (
-                    <View style={styles.emptyState}>
-                        <Ionicons name="alarm-outline" size={64} color="#CBD5E1" />
-                        <Text style={styles.emptyText}>Sin recordatorios</Text>
-                        <Text style={styles.emptySubtext}>Toca el botón + para agregar uno</Text>
-                    </View>
-                ) : (
-                    recordatorios.map((recordatorio) => {
-                        const horaInfo = formatearHora12(recordatorio.hora);
-                        const esManana = horaInfo.periodo === 'AM';
-
-                        return (
-                            <View key={recordatorio.id} style={[styles.reminderCard, !recordatorio.activo && styles.reminderCardInactive]}>
-                                <View style={styles.reminderTop}>
-                                    <View style={styles.reminderTimeContainer}>
-                                        <Ionicons 
-                                            name={esManana ? "sunny-outline" : "moon-outline"} 
-                                            size={22} 
-                                            color={recordatorio.activo ? (esManana ? '#D97706' : '#2563EB') : '#94A3B8'} 
-                                        />
-                                        <View>
-                                            <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
-                                                <Text style={[styles.reminderTime, !recordatorio.activo && styles.textInactive]}>
-                                                    {horaInfo.hora12}
-                                                </Text>
-                                                <View style={[styles.periodoBadge, esManana ? styles.periodoBadgeAM : styles.periodoBadgePM]}>
-                                                    <Text style={[styles.periodoBadgeTxt, esManana ? styles.periodoBadgeTxtAM : styles.periodoBadgeTxtPM]}>
-                                                        {horaInfo.periodo}
-                                                    </Text>
-                                                </View>
-                                            </View>
-                                            <Text style={styles.hora24Subtxt}>
-                                                {esManana ? 'Mañana' : 'Tarde / Noche'} ({horaInfo.hora24} hrs)
-                                            </Text>
-                                        </View>
-                                    </View>
-                                    <View style={styles.reminderActions}>
-                                        <Switch
-                                            value={recordatorio.activo}
-                                            onValueChange={() => toggleRecordatorio(recordatorio.id)}
-                                            trackColor={{ false: '#CBD5E1', true: '#93C5FD' }}
-                                            thumbColor={recordatorio.activo ? '#2563EB' : '#F8FAFC'}
-                                        />
-                                        <TouchableOpacity 
-                                            onPress={() => eliminarRecordatorio(recordatorio.id)}
-                                            style={styles.deleteBtn}
-                                        >
-                                            <Ionicons name="trash-outline" size={20} color="#EF4444" />
-                                        </TouchableOpacity>
-                                    </View>
-                                </View>
-
-                                <Text style={[styles.reminderLabel, !recordatorio.activo && styles.textInactive]}>
-                                    {recordatorio.label}
-                                </Text>
-
-                                <View style={styles.diasContainer}>
-                                    {TODOS_DIAS.map((dia, index) => (
-                                        <View key={`${recordatorio.id}-${dia}-${index}`} style={[
-                                            styles.diaBadge,
-                                            recordatorio.dias.includes(dia) && (recordatorio.activo ? styles.diaBadgeActive : styles.diaBadgeInactive)
-                                        ]}>
-                                            <Text style={[
-                                                styles.diaText,
-                                                recordatorio.dias.includes(dia) && (recordatorio.activo ? styles.diaTextActive : styles.diaTextInactive)
-                                            ]}>{dia}</Text>
-                                        </View>
-                                    ))}
-                                </View>
-                            </View>
-                        );
-                    })
-                )}
-
-                {/* Consejo Vital */}
-                <View style={styles.motivationCard}>
-                    <View style={styles.motivationHeader}>
-                        <Ionicons name="bulb" size={24} color="#D97706" />
-                        <Text style={styles.motivationTitle}>Consejo Vital</Text>
-                    </View>
-                    <Text style={styles.motivationText}>
-                        La constancia es la clave del éxito. Establece horarios fijos para tus ejercicios y tu cuerpo se acostumbrará a la rutina.
+                <View style={{ flex: 1 }}>
+                    <Text style={styles.avisoTitulo}>
+                        {permisoNativo === 'granted' ? 'Avisos en pantalla activados ✓' : 'Activar avisos en pantalla'}
+                    </Text>
+                    <Text style={styles.avisoSub}>
+                        {permisoNativo === 'granted'
+                            ? 'Toca aquí para ver una prueba de cómo aparecerá tu recordatorio'
+                            : 'Recibe avisos visuales aunque estés en otra pestaña o ventana'}
                     </Text>
                 </View>
+                <Ionicons name="play-circle" size={28} color="#D97706" />
+            </TouchableOpacity>
 
-                {/* Espacio amplio para que MenuInferior no tape nada al scrollear */}
-                <View style={styles.bottomSpace} />
-            </ScrollView>
+            {/* Tarjeta de Sonido y Voz con Control de Volumen */}
+            <View style={styles.card}>
+                <View style={styles.soundHeaderRow}>
+                    <View style={{ flex: 1 }}>
+                        <Text style={styles.cardTitle}>Sonido y Voz</Text>
+                        <Text style={styles.cardSub}>Ajusta el volumen y prueba tu aviso</Text>
+                    </View>
+                    <TouchableOpacity
+                        style={[styles.btnProbar, probando && styles.btnProbarActivo]}
+                        onPress={probarAlarma}
+                        activeOpacity={0.85}
+                    >
+                        <Ionicons
+                            name={probando ? 'volume-high' : 'volume-medium'}
+                            size={20}
+                            color="#FFFFFF"
+                        />
+                        <Text style={styles.btnProbarTxt}>
+                            {probando ? 'Sonando...' : 'Probar'}
+                        </Text>
+                    </TouchableOpacity>
+                </View>
+
+                <View style={styles.volumenBox}>
+                    <Text style={styles.volumenLabel}>Volumen de la voz y campana:</Text>
+                    <View style={styles.volumenControles}>
+                        <TouchableOpacity
+                            style={styles.btnVolumenPaso}
+                            onPress={() => cambiarVolumen(-0.1)}
+                            activeOpacity={0.75}
+                        >
+                            <Ionicons name="volume-low" size={20} color="#1E293B" />
+                            <Text style={styles.btnVolumenTxt}>Bajar</Text>
+                        </TouchableOpacity>
+
+                        <View style={styles.volumenBarraContenedor}>
+                            <View style={[styles.volumenBarraRelleno, { width: `${Math.round(volumen * 100)}%` }]} />
+                            <Text style={styles.volumenPorcentajeTxt}>
+                                {Math.round(volumen * 100)}%
+                            </Text>
+                        </View>
+
+                        <TouchableOpacity
+                            style={styles.btnVolumenPaso}
+                            onPress={() => cambiarVolumen(0.1)}
+                            activeOpacity={0.75}
+                        >
+                            <Ionicons name="volume-high" size={20} color={T.primario} />
+                            <Text style={[styles.btnVolumenTxt, { color: T.primario }]}>Subir</Text>
+                        </TouchableOpacity>
+                    </View>
+                </View>
+            </View>
+
+            {/* Consejo Vital */}
+            <View style={styles.motivationCard}>
+                <View style={styles.motivationHeader}>
+                    <Ionicons name="bulb" size={26} color="#B45309" />
+                    <Text style={styles.motivationTitle}>Consejo Vital</Text>
+                </View>
+                <Text style={styles.motivationText}>
+                    La constancia es la clave del éxito. Establece horarios fijos para tus ejercicios y tu cuerpo se acostumbrará a la rutina.
+                </Text>
+            </View>
+        </View>
+    );
+
+    // Columna Derecha: Lista de horarios programados
+    const columnaHorarios = (
+        <View style={{ gap: 16 }}>
+            <View style={styles.sectionHeaderRow}>
+                <Text style={styles.sectionTitle}>Horarios programados</Text>
+                <View style={styles.countPill}>
+                    <Text style={styles.countPillText}>
+                        {recordatorios.length} {recordatorios.length === 1 ? 'horario' : 'horarios'}
+                    </Text>
+                </View>
+            </View>
+
+            {recordatorios.length === 0 ? (
+                <View style={styles.emptyCard}>
+                    <View style={styles.emptyIconCircle}>
+                        <Ionicons name="alarm-outline" size={50} color={T.acento} />
+                    </View>
+                    <Text style={styles.emptyText}>Sin recordatorios</Text>
+                    <Text style={styles.emptySubtext}>Toca el botón «+ Nuevo» arriba para programar uno</Text>
+                    <TouchableOpacity style={styles.emptyBtn} onPress={abrirModalNuevo}>
+                        <Ionicons name="add-circle" size={22} color="#FFFFFF" />
+                        <Text style={styles.emptyBtnText}>Crear mi primer recordatorio</Text>
+                    </TouchableOpacity>
+                </View>
+            ) : (
+                recordatorios.map((recordatorio) => {
+                    const horaInfo = formatearHora12(recordatorio.hora);
+                    const esManana = horaInfo.periodo === 'AM';
+
+                    return (
+                        <View
+                            key={recordatorio.id}
+                            style={[styles.reminderCard, !recordatorio.activo && styles.reminderCardInactive]}
+                        >
+                            <View style={styles.reminderTop}>
+                                <View style={styles.reminderTimeContainer}>
+                                    <View style={[
+                                        styles.timeIconCircle,
+                                        { backgroundColor: recordatorio.activo ? (esManana ? '#FEF3C7' : '#DBEAFE') : '#E2E8F0' }
+                                    ]}>
+                                        <Ionicons
+                                            name={esManana ? 'sunny' : 'moon'}
+                                            size={24}
+                                            color={recordatorio.activo ? (esManana ? '#D97706' : T.primario) : '#64748B'}
+                                        />
+                                    </View>
+                                    <View>
+                                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                                            <Text style={[styles.reminderTime, !recordatorio.activo && styles.textInactive]}>
+                                                {horaInfo.hora12}
+                                            </Text>
+                                            <View style={[styles.periodoBadge, esManana ? styles.periodoBadgeAM : styles.periodoBadgePM]}>
+                                                <Text style={[styles.periodoBadgeTxt, esManana ? styles.periodoBadgeTxtAM : styles.periodoBadgeTxtPM]}>
+                                                    {horaInfo.periodo}
+                                                </Text>
+                                            </View>
+                                        </View>
+                                        <Text style={styles.hora24Subtxt}>
+                                            {esManana ? 'Mañana' : 'Tarde / Noche'} ({horaInfo.hora24} hrs)
+                                        </Text>
+                                    </View>
+                                </View>
+
+                                <View style={styles.reminderActions}>
+                                    <Switch
+                                        value={recordatorio.activo}
+                                        onValueChange={() => toggleRecordatorio(recordatorio.id)}
+                                        trackColor={{ false: '#CBD5E1', true: '#93C5FD' }}
+                                        thumbColor={recordatorio.activo ? T.primario : '#F8FAFC'}
+                                    />
+                                    <TouchableOpacity
+                                        onPress={() => eliminarRecordatorio(recordatorio.id)}
+                                        style={styles.deleteBtn}
+                                        accessibilityLabel={`Eliminar ${recordatorio.label}`}
+                                    >
+                                        <Ionicons name="trash-outline" size={22} color="#DC2626" />
+                                    </TouchableOpacity>
+                                </View>
+                            </View>
+
+                            <Text style={[styles.reminderLabel, !recordatorio.activo && styles.textInactive]}>
+                                {recordatorio.label}
+                            </Text>
+
+                            <View style={styles.diasContainer}>
+                                {TODOS_DIAS.map((dia, index) => {
+                                    const activoDia = recordatorio.dias.includes(dia);
+                                    return (
+                                        <View
+                                            key={`${recordatorio.id}-${dia}-${index}`}
+                                            style={[
+                                                styles.diaBadge,
+                                                activoDia && (recordatorio.activo ? styles.diaBadgeActive : styles.diaBadgeInactive)
+                                            ]}
+                                        >
+                                            <Text style={[
+                                                styles.diaText,
+                                                activoDia && (recordatorio.activo ? styles.diaTextActive : styles.diaTextInactive)
+                                            ]}>
+                                                {dia}
+                                            </Text>
+                                        </View>
+                                    );
+                                })}
+                            </View>
+                        </View>
+                    );
+                })
+            )}
+        </View>
+    );
+
+    return (
+        <PantallaCompleta menu={<MenuInferior />}>
+            <Columna>
+                {/* Cabecera integrada al estilo de Inicio */}
+                <View style={styles.headerTop}>
+                    <View style={styles.headerTitleGroup}>
+                        <TouchableOpacity
+                            onPress={() => router.push('/home')}
+                            style={styles.backButton}
+                            accessibilityRole="button"
+                            accessibilityLabel="Volver al inicio"
+                        >
+                            <Ionicons name="arrow-back" size={24} color="#FFFFFF" />
+                        </TouchableOpacity>
+                        <View style={{ flex: 1 }}>
+                            <Text style={styles.headerTitle}>
+                                Mis <Text style={{ color: T.acento }}>Recordatorios</Text>
+                            </Text>
+                            <Text style={styles.headerSubtitle}>
+                                Programa tus horarios de ejercicio con avisos visuales y de voz.
+                            </Text>
+                        </View>
+                    </View>
+
+                    <TouchableOpacity
+                        onPress={abrirModalNuevo}
+                        style={styles.newButton}
+                        activeOpacity={0.85}
+                        accessibilityRole="button"
+                    >
+                        <Ionicons name="add-circle" size={24} color="#FFFFFF" />
+                        <Text style={styles.newButtonText}>Nuevo horario</Text>
+                    </TouchableOpacity>
+                </View>
+
+                {/* Rejilla de 2 columnas en escritorio/tablet, 1 en móvil */}
+                <Rejilla izquierda={columnaConfiguracion} derecha={columnaHorarios} />
+            </Columna>
 
             {/* Modal para agregar recordatorio con SELECTOR AM / PM */}
             <Modal
                 visible={modalVisible}
                 transparent={true}
-                animationType="slide"
+                animationType="fade"
                 onRequestClose={() => setModalVisible(false)}
             >
                 <View style={styles.modalOverlay}>
                     <View style={styles.modalContent}>
                         <View style={styles.modalHeader}>
                             <Text style={styles.modalTitle}>Nuevo Recordatorio</Text>
-                            <TouchableOpacity onPress={() => setModalVisible(false)}>
-                                <Ionicons name="close-circle" size={32} color="#94A3B8" />
+                            <TouchableOpacity onPress={() => setModalVisible(false)} style={styles.modalCloseBtn}>
+                                <Ionicons name="close" size={26} color="#334155" />
                             </TouchableOpacity>
                         </View>
 
                         {/* SELECTOR DE HORA Y PERÍODO AM/PM */}
                         <Text style={styles.modalLabel}>Hora y momento del día</Text>
                         <View style={styles.horaSelectorRow}>
-                            {/* Input Hora (1 a 12) */}
                             <View style={styles.inputHoraWrap}>
                                 <Text style={styles.subInputLabel}>Hora</Text>
                                 <TextInput
@@ -530,7 +571,6 @@ export default function RecordatoriosScreen() {
 
                             <Text style={styles.dosPuntosTxt}>:</Text>
 
-                            {/* Input Minutos (00 a 59) */}
                             <View style={styles.inputHoraWrap}>
                                 <Text style={styles.subInputLabel}>Minutos</Text>
                                 <TextInput
@@ -549,12 +589,12 @@ export default function RecordatoriosScreen() {
                                 <TouchableOpacity
                                     style={[styles.btnPeriodo, periodoInput === 'AM' && styles.btnPeriodoActivoAM]}
                                     onPress={() => setPeriodoInput('AM')}
-                                    activeOpacity={0.8}
+                                    activeOpacity={0.85}
                                 >
-                                    <Ionicons 
-                                        name="sunny" 
-                                        size={18} 
-                                        color={periodoInput === 'AM' ? '#FFFFFF' : '#D97706'} 
+                                    <Ionicons
+                                        name="sunny"
+                                        size={20}
+                                        color={periodoInput === 'AM' ? '#FFFFFF' : '#D97706'}
                                     />
                                     <Text style={[styles.btnPeriodoTxt, periodoInput === 'AM' && styles.btnPeriodoTxtActivo]}>
                                         a. m.
@@ -564,12 +604,12 @@ export default function RecordatoriosScreen() {
                                 <TouchableOpacity
                                     style={[styles.btnPeriodo, periodoInput === 'PM' && styles.btnPeriodoActivoPM]}
                                     onPress={() => setPeriodoInput('PM')}
-                                    activeOpacity={0.8}
+                                    activeOpacity={0.85}
                                 >
-                                    <Ionicons 
-                                        name="moon" 
-                                        size={18} 
-                                        color={periodoInput === 'PM' ? '#FFFFFF' : '#2563EB'} 
+                                    <Ionicons
+                                        name="moon"
+                                        size={20}
+                                        color={periodoInput === 'PM' ? '#FFFFFF' : T.primario}
                                     />
                                     <Text style={[styles.btnPeriodoTxt, periodoInput === 'PM' && styles.btnPeriodoTxtActivo]}>
                                         p. m.
@@ -578,15 +618,15 @@ export default function RecordatoriosScreen() {
                             </View>
                         </View>
 
-                        {/* Vista previa clara para el adulto mayor */}
+                        {/* Vista previa clara */}
                         <View style={styles.previewBox}>
-                            <Ionicons name="information-circle-outline" size={20} color="#2563EB" />
+                            <Ionicons name="information-circle" size={22} color={T.primario} />
                             <Text style={styles.previewTxt}>
                                 Programando para las{' '}
-                                <Text style={{ fontWeight: '800' }}>
+                                <Text style={{ fontWeight: '900', color: '#0F172A' }}>
                                     {horaInput || '12'}:{minutosInput || '00'} {periodoInput}
-                                </Text>
-                                {' '}({periodoInput === 'AM' ? 'en la mañana' : 'en la tarde/noche'})
+                                </Text>{' '}
+                                ({periodoInput === 'AM' ? 'en la mañana' : 'en la tarde / noche'})
                             </Text>
                         </View>
 
@@ -595,7 +635,7 @@ export default function RecordatoriosScreen() {
                         <TextInput
                             style={styles.modalInput}
                             placeholder="Ej: Ejercicio de brazos, Rutina matutina..."
-                            placeholderTextColor="#94A3B8"
+                            placeholderTextColor="#64748B"
                             value={nuevaEtiqueta}
                             onChangeText={setNuevaEtiqueta}
                         />
@@ -603,177 +643,213 @@ export default function RecordatoriosScreen() {
                         {/* Días de la semana */}
                         <Text style={styles.modalLabel}>Días que se repetirá</Text>
                         <View style={styles.modalDias}>
-                            {TODOS_DIAS.map((dia, index) => (
-                                <TouchableOpacity
-                                    key={`modal-${dia}-${index}`}
-                                    style={[
-                                        styles.modalDiaBadge,
-                                        diasSeleccionados.includes(dia) && styles.modalDiaBadgeActive
-                                    ]}
-                                    onPress={() => toggleDia(dia)}
-                                >
-                                    <Text style={[
-                                        styles.modalDiaText,
-                                        diasSeleccionados.includes(dia) && styles.modalDiaTextActive
-                                    ]}>{dia}</Text>
-                                </TouchableOpacity>
-                            ))}
+                            {TODOS_DIAS.map((dia, index) => {
+                                const activo = diasSeleccionados.includes(dia);
+                                return (
+                                    <TouchableOpacity
+                                        key={`modal-${dia}-${index}`}
+                                        style={[styles.modalDiaBadge, activo && styles.modalDiaBadgeActive]}
+                                        onPress={() => toggleDia(dia)}
+                                        activeOpacity={0.85}
+                                    >
+                                        <Text style={[styles.modalDiaText, activo && styles.modalDiaTextActive]}>
+                                            {dia}
+                                        </Text>
+                                    </TouchableOpacity>
+                                );
+                            })}
                         </View>
 
                         {/* Botón Guardar */}
-                        <TouchableOpacity style={styles.modalSaveBtn} onPress={agregarRecordatorio}>
-                            <LinearGradient
-                                colors={['#1E3A8A', '#2563EB']}
-                                style={styles.modalSaveBtnGradient}
-                            >
-                                <Ionicons name="checkmark-circle" size={24} color="#FFFFFF" />
-                                <Text style={styles.modalSaveBtnText}>Guardar Recordatorio</Text>
-                            </LinearGradient>
+                        <TouchableOpacity style={styles.modalSaveBtn} onPress={agregarRecordatorio} activeOpacity={0.85}>
+                            <Ionicons name="checkmark-circle" size={24} color="#FFFFFF" />
+                            <Text style={styles.modalSaveBtnText}>Guardar Recordatorio</Text>
                         </TouchableOpacity>
                     </View>
                 </View>
             </Modal>
-
-            <MenuInferior />
-        </SafeAreaView>
+        </PantallaCompleta>
     );
 }
 
 const styles = StyleSheet.create({
-    safeArea: { flex: 1, backgroundColor: '#F8FAFC' },
-    container: { flex: 1 },
-    scrollContent: { paddingBottom: 130 },
-    centeredContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#F8FAFC' },
-    loadingText: { marginTop: 16, fontSize: 18, fontWeight: '600', color: '#1E293B' },
-    headerGradient: {
-        paddingHorizontal: 24, paddingTop: 24, paddingBottom: 32,
-        borderBottomLeftRadius: 32, borderBottomRightRadius: 32,
+    centeredContainer: {
+        flex: 1,
+        justifyContent: 'center',
+        alignItems: 'center',
+        paddingVertical: 140,
+    },
+    loadingText: {
+        marginTop: 16,
+        fontSize: 20,
+        fontWeight: '700',
+        color: '#FFFFFF',
     },
     headerTop: {
-        flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12,
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        rowGap: 14,
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        marginBottom: 22,
     },
-    backBtn: { width: 44, height: 44, justifyContent: 'center' },
-    headerTitle: { fontSize: 28, fontWeight: '900', color: '#FFFFFF', flexShrink: 1 },
-    addBtn: {
-        backgroundColor: '#FFFFFF', width: 40, height: 40, borderRadius: 20,
-        justifyContent: 'center', alignItems: 'center',
-    },
-    headerSubtitle: { fontSize: 18, color: '#DBEAFE', fontWeight: '500' },
-
-    globalCard: {
-        backgroundColor: '#FFFFFF', margin: 20, marginBottom: 12, padding: 20, borderRadius: 24,
-        flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-        ...Platform.select({
-            ios: { shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.05, shadowRadius: 12 },
-            android: { elevation: 3 },
-            web: { boxShadow: '0 4px 12px rgba(0, 0, 0, 0.05)' }
-        }),
-        borderWidth: 1, borderColor: '#E2E8F0',
-    },
-    globalInfo: { flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1, minWidth: 0, marginRight: 8 },
-    globalIcon: {
-        width: 52, height: 52, borderRadius: 26, justifyContent: 'center', alignItems: 'center',
-    },
-    globalTitle: { fontSize: 18, fontWeight: '800', color: '#1E293B' },
-    globalSubtitle: { fontSize: 14, color: '#64748B', marginTop: 2, flexShrink: 1 },
-
-    bannerPermiso: {
-        backgroundColor: '#FEF3C7',
-        marginHorizontal: 20,
-        marginBottom: 14,
-        padding: 16,
-        borderRadius: 20,
+    headerTitleGroup: {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 12,
-        borderWidth: 1.5,
-        borderColor: '#FDE68A',
+        gap: 14,
+        flex: 1,
+        minWidth: 260,
     },
-    bannerPermisoIcono: {
-        width: 44,
-        height: 44,
+    backButton: {
+        width: 48,
+        height: 48,
+        borderRadius: 14,
+        backgroundColor: 'rgba(255, 255, 255, 0.12)',
+        borderWidth: 1,
+        borderColor: 'rgba(255, 255, 255, 0.2)',
+        justifyContent: 'center',
+        alignItems: 'center',
+        ...Platform.select({ web: { cursor: 'pointer' } as any }),
+    },
+    headerTitle: {
+        fontSize: 32,
+        fontWeight: '900',
+        color: '#FFFFFF',
+    },
+    headerSubtitle: {
+        fontSize: 17,
+        color: '#D5DDF2',
+        marginTop: 2,
+        fontWeight: '500',
+        lineHeight: 24,
+    },
+    newButton: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+        backgroundColor: T.primario,
+        paddingHorizontal: 20,
+        paddingVertical: 13,
+        borderRadius: 14,
+        minHeight: 50,
+        ...Platform.select({
+            web: { cursor: 'pointer', boxShadow: '0 6px 20px rgba(37, 99, 235, 0.35)' } as any,
+        }),
+    },
+    newButtonText: {
+        color: '#FFFFFF',
+        fontSize: 17,
+        fontWeight: '800',
+    },
+
+    // Tarjetas claras con alto contraste
+    card: {
+        backgroundColor: '#EEF1F6',
         borderRadius: 22,
-        backgroundColor: '#FDE68A',
+        padding: 20,
+        ...Platform.select({
+            web: { boxShadow: '0 6px 20px rgba(0, 0, 0, 0.22)' } as any,
+            ios: { shadowColor: '#000', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.22, shadowRadius: 12 },
+            android: { elevation: 5 },
+        }),
+    },
+    globalRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 14,
+    },
+    iconCircleBlue: {
+        width: 52,
+        height: 52,
+        borderRadius: 16,
+        backgroundColor: '#DBEAFE',
         justifyContent: 'center',
         alignItems: 'center',
     },
-    bannerPermisoTitulo: {
-        fontSize: 16,
-        fontWeight: '800',
-        color: '#92400E',
+    iconCircleAmber: {
+        width: 52,
+        height: 52,
+        borderRadius: 16,
+        backgroundColor: '#FEF3C7',
+        justifyContent: 'center',
+        alignItems: 'center',
     },
-    bannerPermisoSub: {
-        fontSize: 13,
-        color: '#B45309',
+    cardTitle: {
+        fontSize: 20,
+        fontWeight: '900',
+        color: '#0F172A',
+    },
+    cardSub: {
+        fontSize: 16,
+        color: '#334155',
+        fontWeight: '500',
         marginTop: 2,
     },
 
-    cardPrueba: {
-        backgroundColor: '#FFFFFF',
-        marginHorizontal: 20,
-        marginBottom: 20,
+    // Banner aviso en pantalla
+    cardAviso: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 14,
+        backgroundColor: '#FFFBEB',
+        borderWidth: 1.5,
+        borderColor: '#FCD34D',
+        borderRadius: 22,
         padding: 18,
-        borderRadius: 24,
-        borderWidth: 1,
-        borderColor: '#E2E8F0',
-        ...Platform.select({
-            web: { boxShadow: '0 2px 10px rgba(0, 0, 0, 0.04)' },
-            ios: { shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 8 },
-            android: { elevation: 2 }
-        }),
+        ...Platform.select({ web: { cursor: 'pointer' } as any }),
     },
+    avisoTitulo: {
+        fontSize: 18,
+        fontWeight: '900',
+        color: '#78350F',
+    },
+    avisoSub: {
+        fontSize: 15,
+        color: '#92400E',
+        lineHeight: 21,
+        marginTop: 2,
+        fontWeight: '600',
+    },
+
+    // Sonido y volumen
     soundHeaderRow: {
         flexDirection: 'row',
-        justifyContent: 'space-between',
         alignItems: 'center',
-        marginBottom: 14,
-    },
-    cardPruebaTitulo: {
-        fontSize: 16,
-        fontWeight: '800',
-        color: '#1E293B',
-    },
-    cardPruebaSub: {
-        fontSize: 13,
-        color: '#64748B',
-        marginTop: 2,
+        justifyContent: 'space-between',
+        gap: 12,
+        marginBottom: 16,
     },
     btnProbar: {
         flexDirection: 'row',
         alignItems: 'center',
         gap: 6,
-        backgroundColor: '#EFF6FF',
+        backgroundColor: T.primario,
         paddingHorizontal: 16,
-        paddingVertical: 10,
-        borderRadius: 14,
-        borderWidth: 1.5,
-        borderColor: '#BFDBFE',
+        paddingVertical: 11,
+        borderRadius: 12,
+        minHeight: 46,
+        ...Platform.select({ web: { cursor: 'pointer' } as any }),
     },
     btnProbarActivo: {
-        backgroundColor: '#2563EB',
-        borderColor: '#2563EB',
+        backgroundColor: '#047857',
     },
     btnProbarTxt: {
-        color: '#2563EB',
-        fontSize: 14,
+        color: '#FFFFFF',
+        fontSize: 16,
         fontWeight: '800',
     },
-    btnProbarTxtActivo: {
-        color: '#FFFFFF',
-    },
-
     volumenBox: {
-        backgroundColor: '#F8FAFC',
-        padding: 12,
+        backgroundColor: '#FFFFFF',
         borderRadius: 16,
+        padding: 14,
         borderWidth: 1,
-        borderColor: '#E2E8F0',
+        borderColor: '#CBD5E1',
     },
     volumenLabel: {
-        fontSize: 13,
+        fontSize: 16,
         fontWeight: '700',
-        color: '#475569',
-        marginBottom: 8,
+        color: '#1E293B',
+        marginBottom: 10,
     },
     volumenControles: {
         flexDirection: 'row',
@@ -783,221 +859,440 @@ const styles = StyleSheet.create({
     btnVolumenPaso: {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 4,
-        backgroundColor: '#FFFFFF',
-        paddingHorizontal: 12,
-        paddingVertical: 8,
-        borderRadius: 12,
+        gap: 5,
+        backgroundColor: '#F1F5F9',
         borderWidth: 1,
         borderColor: '#CBD5E1',
+        paddingHorizontal: 12,
+        paddingVertical: 10,
+        borderRadius: 12,
+        minHeight: 44,
+        ...Platform.select({ web: { cursor: 'pointer' } as any }),
     },
     btnVolumenTxt: {
-        fontSize: 13,
-        fontWeight: '700',
-        color: '#475569',
+        fontSize: 15,
+        fontWeight: '800',
+        color: '#1E293B',
     },
     volumenBarraContenedor: {
         flex: 1,
-        height: 24,
+        height: 36,
         backgroundColor: '#E2E8F0',
-        borderRadius: 12,
+        borderRadius: 10,
         overflow: 'hidden',
-        position: 'relative',
         justifyContent: 'center',
+        alignItems: 'center',
+        position: 'relative',
     },
     volumenBarraRelleno: {
         position: 'absolute',
         left: 0,
         top: 0,
         bottom: 0,
-        backgroundColor: '#2563EB',
-        borderRadius: 12,
+        backgroundColor: '#93C5FD',
     },
     volumenPorcentajeTxt: {
-        textAlign: 'center',
-        fontSize: 12,
-        fontWeight: '800',
+        fontSize: 15,
+        fontWeight: '900',
         color: '#0F172A',
-        zIndex: 2,
+        zIndex: 1,
     },
 
-    sectionTitle: { fontSize: 20, fontWeight: '800', color: '#1E293B', marginHorizontal: 20, marginBottom: 16 },
-    emptyState: { alignItems: 'center', paddingVertical: 60 },
-    emptyText: { fontSize: 20, fontWeight: '700', color: '#94A3B8', marginTop: 16 },
-    emptySubtext: { fontSize: 16, color: '#CBD5E1', marginTop: 4 },
-
-    reminderCard: {
-        backgroundColor: '#FFFFFF', marginHorizontal: 20, marginBottom: 16, padding: 20, borderRadius: 24,
-        ...Platform.select({
-            ios: { shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.05, shadowRadius: 12 },
-            android: { elevation: 3 },
-            web: { boxShadow: '0 4px 12px rgba(0, 0, 0, 0.05)' }
-        }),
-        borderWidth: 1, borderColor: '#E2E8F0',
-    },
-    reminderCardInactive: { opacity: 0.6 },
-    reminderTop: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, rowGap: 4 },
-    reminderTimeContainer: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-    reminderTime: { fontSize: 28, fontWeight: '900', color: '#1E293B' },
-    periodoBadge: {
-        paddingHorizontal: 8,
-        paddingVertical: 3,
-        borderRadius: 8,
-    },
-    periodoBadgeAM: { backgroundColor: '#FEF3C7', borderWidth: 1, borderColor: '#FDE68A' },
-    periodoBadgePM: { backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#BFDBFE' },
-    periodoBadgeTxt: { fontSize: 13, fontWeight: '800' },
-    periodoBadgeTxtAM: { color: '#B45309' },
-    periodoBadgeTxtPM: { color: '#1D4ED8' },
-    hora24Subtxt: { fontSize: 12, color: '#94A3B8', fontWeight: '500', marginTop: 1 },
-
-    reminderLabel: { fontSize: 17, color: '#475569', fontWeight: '700', marginBottom: 12 },
-    reminderActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    deleteBtn: { padding: 8 },
-    textInactive: { color: '#94A3B8' },
-
-    diasContainer: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-    diaBadge: {
-        width: 36, height: 36, borderRadius: 18, backgroundColor: '#F8FAFC',
-        justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: '#E2E8F0',
-    },
-    diaBadgeActive: { backgroundColor: '#2563EB', borderColor: '#2563EB' },
-    diaBadgeInactive: { backgroundColor: '#64748B', borderColor: '#64748B' },
-    diaText: { fontSize: 14, color: '#475569', fontWeight: '700' },
-    diaTextActive: { color: '#FFFFFF' },
-    diaTextInactive: { color: '#FFFFFF' },
-
+    // Consejo Vital
     motivationCard: {
-        backgroundColor: '#FFFBEB', margin: 20, padding: 24, borderRadius: 24,
-        borderWidth: 1, borderColor: '#FEF3C7',
+        backgroundColor: '#FEF3C7',
+        borderWidth: 1.5,
+        borderColor: '#F59E0B',
+        borderRadius: 22,
+        padding: 20,
     },
-    motivationHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 },
-    motivationTitle: { fontSize: 18, fontWeight: '800', color: '#B45309' },
-    motivationText: { fontSize: 15, color: '#92400E', lineHeight: 22, fontWeight: '500' },
-    bottomSpace: { height: 70 },
+    motivationHeader: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+        marginBottom: 8,
+    },
+    motivationTitle: {
+        fontSize: 20,
+        fontWeight: '900',
+        color: '#78350F',
+    },
+    motivationText: {
+        fontSize: 17,
+        lineHeight: 25,
+        color: '#78350F',
+        fontWeight: '600',
+    },
 
-    // Modal styles
-    modalOverlay: {
-        flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center', padding: 16
-    },
-    modalContent: {
-        backgroundColor: '#FFFFFF', borderRadius: 28,
-        padding: 24, width: '100%', maxWidth: 480,
-    },
-    modalHeader: {
-        flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18,
-    },
-    modalTitle: { fontSize: 22, fontWeight: '900', color: '#1E293B' },
-    modalLabel: { fontSize: 15, fontWeight: '700', color: '#475569', marginBottom: 8, marginTop: 14 },
-
-    horaSelectorRow: {
+    // Encabezado lista de horarios
+    sectionHeaderRow: {
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
-        backgroundColor: '#F8FAFC',
-        padding: 12,
-        borderRadius: 20,
-        borderWidth: 1.5,
-        borderColor: '#E2E8F0',
+        marginBottom: 4,
+    },
+    sectionTitle: {
+        fontSize: 22,
+        fontWeight: '900',
+        color: '#FFFFFF',
+    },
+    countPill: {
+        backgroundColor: 'rgba(255, 255, 255, 0.12)',
+        borderWidth: 1,
+        borderColor: 'rgba(255, 255, 255, 0.2)',
+        paddingHorizontal: 14,
+        paddingVertical: 6,
+        borderRadius: 999,
+    },
+    countPillText: {
+        color: T.acento,
+        fontSize: 15,
+        fontWeight: '800',
+    },
+
+    // Estado vacío
+    emptyCard: {
+        alignItems: 'center',
+        paddingVertical: 44,
+        paddingHorizontal: 24,
+        backgroundColor: 'rgba(255, 255, 255, 0.08)',
+        borderRadius: 22,
+        borderWidth: 1,
+        borderColor: 'rgba(255, 255, 255, 0.16)',
+    },
+    emptyIconCircle: {
+        width: 96,
+        height: 96,
+        borderRadius: 48,
+        backgroundColor: 'rgba(56, 189, 248, 0.15)',
+        justifyContent: 'center',
+        alignItems: 'center',
+        marginBottom: 16,
+    },
+    emptyText: {
+        fontSize: 22,
+        fontWeight: '900',
+        color: '#FFFFFF',
+        marginBottom: 6,
+    },
+    emptySubtext: {
+        fontSize: 17,
+        color: '#D5DDF2',
+        textAlign: 'center',
+        marginBottom: 20,
+    },
+    emptyBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
         gap: 8,
+        backgroundColor: T.primario,
+        paddingHorizontal: 22,
+        paddingVertical: 14,
+        borderRadius: 14,
+        minHeight: 52,
+    },
+    emptyBtnText: {
+        color: '#FFFFFF',
+        fontSize: 17,
+        fontWeight: '800',
+    },
+
+    // Tarjetas de recordatorio
+    reminderCard: {
+        backgroundColor: '#EEF1F6',
+        borderRadius: 22,
+        padding: 20,
+        ...Platform.select({
+            web: { boxShadow: '0 6px 20px rgba(0, 0, 0, 0.22)' } as any,
+            ios: { shadowColor: '#000', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.22, shadowRadius: 12 },
+            android: { elevation: 5 },
+        }),
+    },
+    reminderCardInactive: {
+        opacity: 0.72,
+    },
+    reminderTop: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        marginBottom: 12,
+    },
+    reminderTimeContainer: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
+    },
+    timeIconCircle: {
+        width: 48,
+        height: 48,
+        borderRadius: 14,
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+    reminderTime: {
+        fontSize: 30,
+        fontWeight: '900',
+        color: '#0F172A',
+    },
+    periodoBadge: {
+        paddingHorizontal: 10,
+        paddingVertical: 3,
+        borderRadius: 8,
+    },
+    periodoBadgeAM: {
+        backgroundColor: '#FEF3C7',
+    },
+    periodoBadgePM: {
+        backgroundColor: '#DBEAFE',
+    },
+    periodoBadgeTxt: {
+        fontSize: 14,
+        fontWeight: '900',
+    },
+    periodoBadgeTxtAM: {
+        color: '#B45309',
+    },
+    periodoBadgeTxtPM: {
+        color: '#1E40AF',
+    },
+    hora24Subtxt: {
+        fontSize: 14,
+        fontWeight: '600',
+        color: '#475569',
+        marginTop: 2,
+    },
+    reminderActions: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+    },
+    deleteBtn: {
+        width: 42,
+        height: 42,
+        borderRadius: 12,
+        backgroundColor: '#FEE2E2',
+        justifyContent: 'center',
+        alignItems: 'center',
+        ...Platform.select({ web: { cursor: 'pointer' } as any }),
+    },
+    reminderLabel: {
+        fontSize: 19,
+        fontWeight: '800',
+        color: '#1E293B',
+        marginBottom: 14,
+    },
+    textInactive: {
+        color: '#64748B',
+    },
+    diasContainer: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        gap: 8,
+    },
+    diaBadge: {
+        width: 38,
+        height: 38,
+        borderRadius: 19,
+        backgroundColor: '#CBD5E1',
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+    diaBadgeActive: {
+        backgroundColor: T.primario,
+    },
+    diaBadgeInactive: {
+        backgroundColor: '#94A3B8',
+    },
+    diaText: {
+        fontSize: 15,
+        fontWeight: '800',
+        color: '#475569',
+    },
+    diaTextActive: {
+        color: '#FFFFFF',
+    },
+    diaTextInactive: {
+        color: '#FFFFFF',
+    },
+
+    // Modal Nuevo Recordatorio
+    modalOverlay: {
+        flex: 1,
+        backgroundColor: 'rgba(9, 19, 38, 0.78)',
+        justifyContent: 'center',
+        alignItems: 'center',
+        padding: 20,
+    },
+    modalContent: {
+        width: '100%',
+        maxWidth: 500,
+        backgroundColor: '#FFFFFF',
+        borderRadius: 26,
+        padding: 24,
+        ...Platform.select({
+            web: { boxShadow: '0 20px 50px rgba(0, 0, 0, 0.45)' } as any,
+            ios: { shadowColor: '#000', shadowOffset: { width: 0, height: 10 }, shadowOpacity: 0.35, shadowRadius: 20 },
+            android: { elevation: 12 },
+        }),
+    },
+    modalHeader: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        marginBottom: 18,
+    },
+    modalTitle: {
+        fontSize: 24,
+        fontWeight: '900',
+        color: '#0F172A',
+    },
+    modalCloseBtn: {
+        width: 40,
+        height: 40,
+        borderRadius: 20,
+        backgroundColor: '#F1F5F9',
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+    modalLabel: {
+        fontSize: 17,
+        fontWeight: '800',
+        color: '#1E293B',
+        marginBottom: 8,
+    },
+    horaSelectorRow: {
+        flexDirection: 'row',
+        alignItems: 'flex-end',
+        gap: 10,
+        marginBottom: 14,
     },
     inputHoraWrap: {
         alignItems: 'center',
-        flex: 1,
     },
     subInputLabel: {
-        fontSize: 11,
+        fontSize: 14,
         fontWeight: '700',
-        color: '#64748B',
+        color: '#475569',
         marginBottom: 4,
-        textTransform: 'uppercase',
     },
     horaNumberInput: {
-        backgroundColor: '#FFFFFF',
+        width: 72,
+        height: 60,
+        borderRadius: 16,
+        backgroundColor: '#F1F5F9',
         borderWidth: 2,
         borderColor: '#CBD5E1',
-        borderRadius: 14,
-        width: '100%',
-        paddingVertical: 10,
-        textAlign: 'center',
         fontSize: 26,
         fontWeight: '900',
-        color: '#1E293B',
+        color: '#0F172A',
+        textAlign: 'center',
     },
     dosPuntosTxt: {
-        fontSize: 28,
+        fontSize: 30,
         fontWeight: '900',
-        color: '#64748B',
-        marginTop: 16,
+        color: '#0F172A',
+        paddingBottom: 14,
     },
     periodoToggleWrap: {
-        flexDirection: 'column',
-        gap: 6,
-        flex: 1.2,
+        flex: 1,
+        flexDirection: 'row',
+        gap: 8,
     },
     btnPeriodo: {
+        flex: 1,
+        height: 60,
+        borderRadius: 16,
+        borderWidth: 2,
+        borderColor: '#CBD5E1',
+        backgroundColor: '#F8FAFC',
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
         gap: 6,
-        paddingVertical: 10,
-        borderRadius: 12,
-        backgroundColor: '#FFFFFF',
-        borderWidth: 1.5,
-        borderColor: '#CBD5E1',
     },
     btnPeriodoActivoAM: {
         backgroundColor: '#D97706',
         borderColor: '#D97706',
     },
     btnPeriodoActivoPM: {
-        backgroundColor: '#2563EB',
-        borderColor: '#2563EB',
+        backgroundColor: T.primario,
+        borderColor: T.primario,
     },
     btnPeriodoTxt: {
-        fontSize: 13,
+        fontSize: 17,
         fontWeight: '800',
-        color: '#475569',
+        color: '#1E293B',
     },
     btnPeriodoTxtActivo: {
         color: '#FFFFFF',
     },
-
     previewBox: {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 8,
+        gap: 10,
         backgroundColor: '#EFF6FF',
-        padding: 10,
-        borderRadius: 12,
-        marginTop: 10,
         borderWidth: 1,
         borderColor: '#BFDBFE',
+        borderRadius: 14,
+        padding: 12,
+        marginBottom: 18,
     },
     previewTxt: {
-        fontSize: 13,
-        color: '#1E40AF',
         flex: 1,
+        fontSize: 15,
+        lineHeight: 21,
+        color: '#1E3A8A',
+        fontWeight: '600',
     },
-
     modalInput: {
-        borderWidth: 1.5, borderColor: '#CBD5E1', borderRadius: 16,
-        paddingHorizontal: 16, paddingVertical: 14, fontSize: 16,
-        color: '#1E293B', backgroundColor: '#F8FAFC',
+        height: 54,
+        borderRadius: 14,
+        backgroundColor: '#F1F5F9',
+        borderWidth: 1.5,
+        borderColor: '#CBD5E1',
+        paddingHorizontal: 16,
+        fontSize: 17,
+        fontWeight: '600',
+        color: '#0F172A',
+        marginBottom: 18,
     },
-    modalDias: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 4, marginTop: 4 },
+    modalDias: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        gap: 6,
+        marginBottom: 22,
+    },
     modalDiaBadge: {
-        width: 38, height: 38, borderRadius: 19, backgroundColor: '#F8FAFC',
-        justifyContent: 'center', alignItems: 'center', borderWidth: 2, borderColor: '#E2E8F0',
+        flex: 1,
+        height: 46,
+        borderRadius: 23,
+        backgroundColor: '#E2E8F0',
+        justifyContent: 'center',
+        alignItems: 'center',
     },
-    modalDiaBadgeActive: { backgroundColor: '#2563EB', borderColor: '#2563EB' },
-    modalDiaText: { fontSize: 14, color: '#94A3B8', fontWeight: '800' },
-    modalDiaTextActive: { color: '#FFFFFF' },
-
-    modalSaveBtn: { marginTop: 24, borderRadius: 20, overflow: 'hidden' },
-    modalSaveBtnGradient: {
-        flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
-        paddingVertical: 16, gap: 10,
+    modalDiaBadgeActive: {
+        backgroundColor: T.primario,
     },
-    modalSaveBtnText: { color: '#FFFFFF', fontSize: 17, fontWeight: '800' },
+    modalDiaText: {
+        fontSize: 16,
+        fontWeight: '800',
+        color: '#334155',
+    },
+    modalDiaTextActive: {
+        color: '#FFFFFF',
+    },
+    modalSaveBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 10,
+        minHeight: 58,
+        borderRadius: 16,
+        backgroundColor: T.primario,
+    },
+    modalSaveBtnText: {
+        color: '#FFFFFF',
+        fontSize: 19,
+        fontWeight: '800',
+    },
 });

@@ -6,23 +6,21 @@ import {
     ScrollView,
     TouchableOpacity,
     ActivityIndicator,
-    SafeAreaView,
     TextInput,
-    StatusBar,
     Platform,
     Image
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { API_URL } from '../constants/config';
 import { fetchSeguro } from '../utils/api';
 import { textoIntensidad, colorIntensidad, textoDuracion } from '../utils/textos';
 import { evaluarEjercicio, cargarCondiciones as cargarCondicionesUsuario, resumenCondiciones } from '../utils/condiciones';
 import MenuInferior from '../components/MenuInferior';
-import { useTheme } from '../hooks/useTheme';
 import { getVideoIdForExercise } from '../constants/exercises';
+import { PantallaCompleta, Columna } from '../components/hero';
+import { T } from '../constants/tema';
 
 interface Ejercicio {
     id: number;
@@ -45,10 +43,8 @@ export default function EjerciciosScreen() {
     const [cargando, setCargando] = useState(true);
     const [userConditions, setUserConditions] = useState<string[]>([]);
     const [showOnlyRecommended, setShowOnlyRecommended] = useState(false);
-    // Aviso cuando no hay ejercicios por falta de valoración o por nivel 0
     const [avisoNivel, setAvisoNivel] = useState<{ requiereValoracion: boolean; mensaje: string } | null>(null);
     const router = useRouter();
-    const { colors } = useTheme();
 
     useEffect(() => {
         cargarEjercicios();
@@ -62,7 +58,6 @@ export default function EjerciciosScreen() {
     useEffect(() => {
         let filtradosTemp = ejercicios;
 
-        // Filtrar por búsqueda
         if (busqueda.trim() !== '') {
             filtradosTemp = filtradosTemp.filter(e =>
                 e.nombre.toLowerCase().includes(busqueda.toLowerCase()) ||
@@ -70,7 +65,6 @@ export default function EjerciciosScreen() {
             );
         }
 
-        // Filtrar por categoría
         if (categoriaSeleccionada !== 'Todas') {
             filtradosTemp = filtradosTemp.filter(e =>
                 e.categoria.toLowerCase() === categoriaSeleccionada.toLowerCase()
@@ -80,14 +74,12 @@ export default function EjerciciosScreen() {
         setFiltrados(filtradosTemp);
     }, [busqueda, categoriaSeleccionada, ejercicios]);
 
-    // Las condiciones se leen de la BD (cifradas) para que sean las de esta cuenta
     const cargarCondiciones = async () => {
         setUserConditions(await cargarCondicionesUsuario());
     };
 
     const cargarEjercicios = async () => {
         try {
-            // RN03: solo se muestran ejercicios del nivel funcional asignado o inferiores
             const userId = await AsyncStorage.getItem('userId');
             const response = await fetchSeguro(`${API_URL}/exercises/user/${userId}`);
             const data = await response.json();
@@ -100,7 +92,6 @@ export default function EjerciciosScreen() {
                 setAvisoNivel(null);
             }
 
-            // Map the backend data structure to match the frontend Ejercicio interface
             const ejerciciosMapeados = (data.exercises || []).map((e: any) => ({
                 id: e.id_video || e.id,
                 nombre: e.nombre_video || e.nombre,
@@ -118,7 +109,6 @@ export default function EjerciciosScreen() {
             setEjercicios(ejerciciosMapeados);
             setFiltrados(ejerciciosMapeados);
         } catch (error) {
-            // Sin conexión no se muestran ejercicios: no hay forma de comprobar el nivel del usuario
             console.error('Error:', error);
             setEjercicios([]);
             setFiltrados([]);
@@ -128,7 +118,7 @@ export default function EjerciciosScreen() {
     };
 
     const verDetalle = (ejercicio: Ejercicio) => {
-        if (ejercicio.bloqueado) return; // No se puede abrir un ejercicio bloqueado
+        if (ejercicio.bloqueado) return;
         router.push({
             pathname: '/detalle-ejercicio',
             params: {
@@ -146,7 +136,6 @@ export default function EjerciciosScreen() {
         });
     };
 
-    // Extract YouTube video ID from a URL or exercise name
     const getVideoId = (ejercicio: Ejercicio): string => {
         const url = ejercicio.url || '';
         if (url) {
@@ -188,12 +177,10 @@ export default function EjerciciosScreen() {
         }
     };
 
-    // Mismas reglas que Inicio (utils/condiciones.ts)
     const getExerciseAdvice = (ejercicio: Ejercicio) => evaluarEjercicio(ejercicio.categoria, userConditions);
 
-    // Colores con contraste ≥ 4.5:1 (utils/textos.ts)
     const getDificultadColor = (dificultad: string) => {
-        const c = colorIntensidad(dificultad, colors.isDark);
+        const c = colorIntensidad(dificultad, false);
         return { bg: c.fondo, text: c.texto };
     };
 
@@ -203,53 +190,57 @@ export default function EjerciciosScreen() {
 
     if (cargando) {
         return (
-            <View style={styles.centeredContainer}>
-                <ActivityIndicator size="large" color="#2563EB" />
-                <Text style={styles.loadingText}>Preparando tus rutinas...</Text>
-            </View>
+            <PantallaCompleta menu={<MenuInferior />}>
+                <View style={styles.centeredContainer}>
+                    <ActivityIndicator size="large" color={T.acento} />
+                    <Text style={styles.loadingText}>Preparando tus rutinas...</Text>
+                </View>
+            </PantallaCompleta>
         );
     }
 
     return (
-        <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.bg }]}>
-            <StatusBar barStyle={colors.statusBarStyle} backgroundColor={colors.gradientStart} />
-            
-            <ScrollView 
-                style={styles.container}
-                contentContainerStyle={[styles.scrollContent, { flexGrow: 1, paddingBottom: 120 }]}
-                showsVerticalScrollIndicator={true}
-                bounces={true}
-                overScrollMode="always"
-                keyboardShouldPersistTaps="handled"
-            >
-                {/* Cabecera Premium */}
-                <LinearGradient
-                    colors={[colors.gradientStart, colors.gradientEnd]}
-                    style={styles.headerGradient}
-                >
+        <PantallaCompleta menu={<MenuInferior />}>
+            <Columna>
+                {/* Cabecera integrada al estilo de Inicio */}
                 <View style={styles.headerTop}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                        <TouchableOpacity onPress={() => router.push('/home')} style={{ marginRight: 16 }}>
-                            <Ionicons name="arrow-back" size={28} color="#FFFFFF" />
+                    <View style={styles.headerTitleGroup}>
+                        <TouchableOpacity 
+                            onPress={() => router.push('/home')} 
+                            style={styles.backButton}
+                            accessibilityRole="button"
+                            accessibilityLabel="Volver al inicio"
+                        >
+                            <Ionicons name="arrow-back" size={24} color="#FFFFFF" />
                         </TouchableOpacity>
-                        <Text style={styles.headerTitle}>Explorar</Text>
+                        <Text style={styles.headerTitle}>
+                            Explorar <Text style={{ color: T.acento }}>Ejercicios</Text>
+                        </Text>
                     </View>
                     <View style={styles.countBadge}>
-                        <Text style={styles.countText}>{visibleEjercicios.length} {visibleEjercicios.length === 1 ? 'ejercicio' : 'ejercicios'}</Text>
+                        <Text style={styles.countText}>
+                            {visibleEjercicios.length} {visibleEjercicios.length === 1 ? 'ejercicio' : 'ejercicios'}
+                        </Text>
                     </View>
                 </View>
+
+                {/* Banner de condiciones médicas */}
                 <View style={styles.conditionBanner}>
-                    <Text style={styles.conditionBannerText} numberOfLines={2}>
-                        {userConditions.length > 0 ? `Condiciones registradas: ${conditionSummary}` : 'Marca tus condiciones en «Mi salud» para ver recomendaciones y ejercicios no recomendados.'}
+                    <Ionicons name="shield-checkmark-outline" size={22} color={T.acento} />
+                    <Text style={styles.conditionBannerText}>
+                        {userConditions.length > 0 
+                            ? `Condiciones registradas: ${conditionSummary}` 
+                            : 'Marca tus condiciones en «Mi salud» para ver recomendaciones y ejercicios no recomendados.'}
                     </Text>
                 </View>
                 
-                <View style={[styles.searchContainer, { backgroundColor: colors.card }]}>
-                    <Ionicons name="search" size={24} color={colors.textSecondary} style={styles.searchIcon} />
+                {/* Buscador */}
+                <View style={styles.searchContainer}>
+                    <Ionicons name="search" size={24} color="#475569" style={styles.searchIcon} />
                     <TextInput
-                        style={[styles.searchInput, { color: colors.text }]}
-                        placeholder="Buscar por nombre..."
-                        placeholderTextColor={colors.textSecondary}
+                        style={styles.searchInput}
+                        placeholder="Buscar por nombre o categoría..."
+                        placeholderTextColor="#64748B"
                         value={busqueda}
                         onChangeText={setBusqueda}
                         clearButtonMode="while-editing"
@@ -263,25 +254,29 @@ export default function EjerciciosScreen() {
                     style={styles.categoryScroll}
                     contentContainerStyle={styles.categoryContent}
                 >
-                    {categorias.map((cat) => (
-                        <TouchableOpacity
-                            key={cat}
-                            style={[
-                                styles.categoryChip,
-                                categoriaSeleccionada === cat && styles.categoryChipActive,
-                                { backgroundColor: categoriaSeleccionada === cat ? '#FFFFFF' : 'rgba(255,255,255,0.15)' }
-                            ]}
-                            onPress={() => setCategoriaSeleccionada(cat)}
-                        >
-                            <Text style={[
-                                styles.categoryChipText,
-                                categoriaSeleccionada === cat && styles.categoryChipTextActive
-                            ]}>
-                                {cat}
-                            </Text>
-                        </TouchableOpacity>
-                    ))}
+                    {categorias.map((cat) => {
+                        const activa = categoriaSeleccionada === cat;
+                        return (
+                            <TouchableOpacity
+                                key={cat}
+                                style={[
+                                    styles.categoryChip,
+                                    activa && styles.categoryChipActive
+                                ]}
+                                onPress={() => setCategoriaSeleccionada(cat)}
+                            >
+                                <Text style={[
+                                    styles.categoryChipText,
+                                    activa && styles.categoryChipTextActive
+                                ]}>
+                                    {cat}
+                                </Text>
+                            </TouchableOpacity>
+                        );
+                    })}
                 </ScrollView>
+
+                {/* Botón de filtro de seguridad */}
                 <View style={styles.recommendToggleRow}>
                     <TouchableOpacity
                         style={[
@@ -292,32 +287,30 @@ export default function EjerciciosScreen() {
                     >
                         <Ionicons
                             name={showOnlyRecommended ? 'eye' : 'eye-off'}
-                            size={18}
-                            color={showOnlyRecommended ? '#FFFFFF' : '#2563EB'}
+                            size={20}
+                            color="#FFFFFF"
                         />
-                        <Text style={[
-                            styles.recommendToggleText,
-                            showOnlyRecommended && { color: '#FFFFFF' }
-                        ]}>
-                            {/* El texto dice lo que hará el botón al tocarlo */}
+                        <Text style={styles.recommendToggleText}>
                             {showOnlyRecommended ? 'Mostrar todos' : 'Ocultar no recomendados'}
                         </Text>
                     </TouchableOpacity>
                 </View>
-            </LinearGradient>
 
+                {/* Contenido principal: Aviso / Vacío / Rejilla de Tarjetas */}
                 {avisoNivel ? (
                     <View style={styles.emptyContainer}>
                         <View style={styles.emptyIconCircle}>
-                            <Ionicons name={avisoNivel.requiereValoracion ? 'clipboard-outline' : 'medkit-outline'} size={60} color="#2563EB" />
+                            <Ionicons name={avisoNivel.requiereValoracion ? 'clipboard-outline' : 'medkit-outline'} size={54} color={T.acento} />
                         </View>
-                        <Text style={styles.emptyText}>{avisoNivel.requiereValoracion ? 'Falta tu valoración' : 'Consulta a tu médico'}</Text>
+                        <Text style={styles.emptyText}>
+                            {avisoNivel.requiereValoracion ? 'Falta tu valoración' : 'Consulta a tu médico'}
+                        </Text>
                         <Text style={styles.emptySubtext}>{avisoNivel.mensaje}</Text>
                         <TouchableOpacity
-                            style={{ marginTop: 20, backgroundColor: '#1D4ED8', borderRadius: 16, minHeight: 60, paddingHorizontal: 28, justifyContent: 'center' }}
+                            style={styles.primaryButton}
                             onPress={() => router.push('/valoracion')}
                         >
-                            <Text style={{ color: '#FFFFFF', fontSize: 20, fontWeight: '800' }}>
+                            <Text style={styles.primaryButtonText}>
                                 {avisoNivel.requiereValoracion ? 'Hacer la valoración' : 'Repetir la valoración'}
                             </Text>
                         </TouchableOpacity>
@@ -325,236 +318,223 @@ export default function EjerciciosScreen() {
                 ) : visibleEjercicios.length === 0 ? (
                     <View style={styles.emptyContainer}>
                         <View style={styles.emptyIconCircle}>
-                            <Ionicons name="search-outline" size={60} color="#94A3B8" />
+                            <Ionicons name="search-outline" size={54} color={T.acento} />
                         </View>
                         <Text style={styles.emptyText}>No encontramos nada</Text>
-                        <Text style={styles.emptySubtext}>Prueba buscando con otras palabras</Text>
+                        <Text style={styles.emptySubtext}>Prueba buscando con otras palabras o cambia de categoría</Text>
                     </View>
                 ) : (
-                    visibleEjercicios.map((ejercicio, index) => {
-                        const videoId = getVideoId(ejercicio);
-                        const thumbnailUrl = videoId ? `https://img.youtube.com/vi/${videoId}/hqdefault.jpg` : null;
-                        const estaBloqueado = ejercicio.bloqueado === true;
+                    <View style={styles.grid}>
+                        {visibleEjercicios.map((ejercicio) => {
+                            const videoId = getVideoId(ejercicio);
+                            const thumbnailUrl = videoId ? `https://img.youtube.com/vi/${videoId}/hqdefault.jpg` : null;
+                            const estaBloqueado = ejercicio.bloqueado === true;
 
-                        return (
-                            <TouchableOpacity
-                                key={ejercicio.id}
-                                style={[styles.tarjetaEjercicio, { backgroundColor: colors.card, borderColor: colors.cardBorder }, estaBloqueado && styles.tarjetaBloqueada]}
-                                onPress={() => verDetalle(ejercicio)}
-                                activeOpacity={estaBloqueado ? 1 : 0.9}
-                            >
-                                {/* Video Thumbnail */}
-                                {thumbnailUrl && (
-                                    <View style={styles.thumbnailContainer}>
-                                        <Image
-                                            source={{ uri: thumbnailUrl }}
-                                            style={[styles.thumbnailImage, estaBloqueado && { opacity: 0.35 }]}
-                                            resizeMode="cover"
-                                        />
-                                        {estaBloqueado ? (
-                                            /* Lock overlay for blocked exercises */
-                                            <View style={styles.lockOverlay}>
-                                                <View style={styles.lockCircle}>
-                                                    <Ionicons name="lock-closed" size={36} color="#FFFFFF" />
+                            return (
+                                <TouchableOpacity
+                                    key={ejercicio.id}
+                                    style={[styles.tarjetaEjercicio, estaBloqueado && styles.tarjetaBloqueada]}
+                                    onPress={() => verDetalle(ejercicio)}
+                                    activeOpacity={estaBloqueado ? 1 : 0.92}
+                                >
+                                    {thumbnailUrl && (
+                                        <View style={styles.thumbnailContainer}>
+                                            <Image
+                                                source={{ uri: thumbnailUrl }}
+                                                style={[styles.thumbnailImage, estaBloqueado && { opacity: 0.35 }]}
+                                                resizeMode="cover"
+                                            />
+                                            {estaBloqueado ? (
+                                                <View style={styles.lockOverlay}>
+                                                    <View style={styles.lockCircle}>
+                                                        <Ionicons name="lock-closed" size={32} color="#FFFFFF" />
+                                                    </View>
                                                 </View>
+                                            ) : (
+                                                <View style={styles.playOverlay}>
+                                                    <View style={styles.playButton}>
+                                                        <Ionicons name="play" size={30} color="#FFFFFF" />
+                                                    </View>
+                                                </View>
+                                            )}
+                                            <View style={styles.durationBadge}>
+                                                <Ionicons name="time-outline" size={14} color="#FFFFFF" />
+                                                <Text style={styles.durationBadgeText}>
+                                                    {Math.round(ejercicio.duracion / 60)} min
+                                                </Text>
                                             </View>
-                                        ) : (
-                                            /* Play button overlay */
-                                            <View style={styles.playOverlay}>
-                                                <View style={styles.playButton}>
-                                                    <Ionicons name="play" size={32} color="#FFFFFF" />
-                                                </View>
+                                            <View style={styles.categoryBadge}>
+                                                <Ionicons name={getCategoryIcon(ejercicio.categoria)} size={14} color="#FFFFFF" />
+                                                <Text style={styles.categoryBadgeText}>{ejercicio.categoria}</Text>
+                                            </View>
+                                        </View>
+                                    )}
+
+                                    <View style={[styles.cardContent, estaBloqueado && { opacity: 0.6 }]}>
+                                        <View style={styles.tarjetaHeader}>
+                                            <View style={styles.tarjetaIconContainer}>
+                                                <Ionicons
+                                                    name={estaBloqueado ? 'lock-closed' : getCategoryIcon(ejercicio.categoria)}
+                                                    size={26}
+                                                    color={estaBloqueado ? '#64748B' : T.primario}
+                                                />
+                                            </View>
+                                            <View style={styles.tarjetaInfo}>
+                                                <Text style={[styles.ejercicioNombre, estaBloqueado && { color: '#64748B' }]} numberOfLines={2}>
+                                                    {ejercicio.nombre}
+                                                </Text>
+                                                <Text style={styles.ejercicioDescripcion} numberOfLines={2}>
+                                                    {ejercicio.descripcion}
+                                                </Text>
+                                            </View>
+                                        </View>
+
+                                        {estaBloqueado && (
+                                            <View style={styles.lockedBanner}>
+                                                <Ionicons name="lock-closed" size={20} color="#854D0E" />
+                                                <Text style={styles.lockedBannerText}>
+                                                    Requiere {getNivelLabel(ejercicio.nivelRequerido || 2)}. Mejora tu nivel para desbloquear.
+                                                </Text>
                                             </View>
                                         )}
-                                        {/* Duration badge */}
-                                        <View style={styles.durationBadge}>
-                                            <Ionicons name="time-outline" size={12} color="#FFFFFF" />
-                                            <Text style={styles.durationBadgeText}>
-                                                {Math.round(ejercicio.duracion / 60)} minutos
-                                            </Text>
-                                        </View>
-                                        {/* Category badge */}
-                                        <View style={styles.categoryBadge}>
-                                            <Ionicons name={getCategoryIcon(ejercicio.categoria)} size={12} color="#FFFFFF" />
-                                            <Text style={styles.categoryBadgeText}>{ejercicio.categoria}</Text>
-                                        </View>
-                                    </View>
-                                )}
+                                        
+                                        {!estaBloqueado && (() => {
+                                            const { aviso, evitar } = getExerciseAdvice(ejercicio);
+                                            if (!aviso) return null;
+                                            return evitar ? (
+                                                <View style={[styles.warningBanner, { backgroundColor: '#FEE2E2', borderColor: '#FCA5A5' }]}>
+                                                    <Ionicons name="warning-outline" size={22} color="#991B1B" />
+                                                    <Text style={styles.warningText}>{aviso}</Text>
+                                                </View>
+                                            ) : (
+                                                <View style={[styles.warningBanner, { backgroundColor: '#FEF9C3', borderColor: '#FACC15' }]}>
+                                                    <Ionicons name="alert-circle-outline" size={22} color="#854D0E" />
+                                                    <Text style={[styles.warningText, { color: '#713F12' }]}>{aviso}</Text>
+                                                </View>
+                                            );
+                                        })()}
 
-                                {/* Card content */}
-                                <View style={[styles.cardContent, estaBloqueado && { opacity: 0.5 }]}>
-                                    <View style={styles.tarjetaHeader}>
-                                        <View style={[styles.tarjetaIconContainer, { backgroundColor: colors.settingIconBg }]}>
-                                            <Ionicons
-                                                name={estaBloqueado ? 'lock-closed' : getCategoryIcon(ejercicio.categoria)}
-                                                size={28}
-                                                color={estaBloqueado ? '#94A3B8' : (colors.isDark ? '#60A5FA' : '#2563EB')}
-                                            />
-                                        </View>
-                                        <View style={styles.tarjetaInfo}>
-                                            <Text style={[styles.ejercicioNombre, { color: estaBloqueado ? '#94A3B8' : colors.text }]} numberOfLines={2}>{ejercicio.nombre}</Text>
-                                            <Text style={[styles.ejercicioDescripcion, { color: colors.textSecondary }]} numberOfLines={2}>
-                                                {ejercicio.descripcion}
-                                            </Text>
-                                        </View>
-                                    </View>
+                                        <View style={styles.divider} />
 
-                                    {/* Locked level banner */}
-                                    {estaBloqueado && (
-                                        <View style={styles.lockedBanner}>
-                                            <Ionicons name="lock-closed" size={20} color="#854D0E" />
-                                            <Text style={styles.lockedBannerText}>
-                                                Requiere {getNivelLabel(ejercicio.nivelRequerido || 2)}. Mejora tu nivel para desbloquear.
-                                            </Text>
+                                        <View style={styles.ejercicioFooter}>
+                                            <View style={styles.footerBadge}>
+                                                <Ionicons name="time-outline" size={20} color="#1E293B" />
+                                                <Text style={styles.footerText}>
+                                                    {textoDuracion(ejercicio.duracion)}
+                                                </Text>
+                                            </View>
+                                            <View style={[styles.footerBadge, { backgroundColor: estaBloqueado ? '#E2E8F0' : getDificultadColor(ejercicio.dificultad).bg }]}>
+                                                <Ionicons name="bar-chart-outline" size={20} color={estaBloqueado ? '#64748B' : getDificultadColor(ejercicio.dificultad).text} />
+                                                <Text style={[styles.dificultad, { color: estaBloqueado ? '#64748B' : getDificultadColor(ejercicio.dificultad).text }]}>
+                                                    {textoIntensidad(ejercicio.dificultad)}
+                                                </Text>
+                                            </View>
                                         </View>
-                                    )}
-                                    
-                                    {/* Rojo: no recomendado. Amarillo: solo precaución (p. ej. diabetes) */}
-                                    {!estaBloqueado && (() => {
-                                        const { aviso, evitar } = getExerciseAdvice(ejercicio);
-                                        if (!aviso) return null;
-                                        return evitar ? (
-                                            <View style={[styles.warningBanner, { backgroundColor: '#FEE2E2', borderColor: '#FECACA', marginTop: 12, marginHorizontal: 0 }]}>
-                                                <Ionicons name="warning-outline" size={24} color="#991B1B" />
-                                                <Text style={styles.warningText}>{aviso}</Text>
+
+                                        {estaBloqueado ? (
+                                            <View style={styles.bloqueadoBadge}>
+                                                <Ionicons name="lock-closed" size={22} color="#FFFFFF" />
+                                                <Text style={styles.bloqueadoText}>Bloqueado</Text>
                                             </View>
                                         ) : (
-                                            <View style={[styles.warningBanner, { backgroundColor: '#FEF9C3', borderColor: '#CA8A04', marginTop: 12, marginHorizontal: 0 }]}>
-                                                <Ionicons name="alert-circle-outline" size={24} color="#854D0E" />
-                                                <Text style={[styles.warningText, { color: '#713F12' }]}>{aviso}</Text>
+                                            <View style={styles.verVideoBadge}>
+                                                <Ionicons name="play-circle" size={24} color="#FFFFFF" />
+                                                <Text style={styles.verVideoText}>VER EJERCICIO</Text>
                                             </View>
-                                        );
-                                    })()}
-
-                                    <View style={[styles.divider, { backgroundColor: colors.cardBorder }]} />
-
-                                    {/* Duración e intensidad escritas, y un botón grande para abrir el ejercicio */}
-                                    <View style={styles.ejercicioFooter}>
-                                        <View style={[styles.footerBadge, { backgroundColor: colors.isDark ? '#334155' : '#F1F5F9' }]}>
-                                            <Ionicons name="time-outline" size={24} color={estaBloqueado ? '#94A3B8' : colors.text} />
-                                            <Text style={[styles.footerText, { color: estaBloqueado ? '#94A3B8' : colors.text }]}>
-                                                {textoDuracion(ejercicio.duracion)}
-                                            </Text>
-                                        </View>
-                                        <View style={[styles.footerBadge, { backgroundColor: estaBloqueado ? '#F1F5F9' : getDificultadColor(ejercicio.dificultad).bg }]}>
-                                            <Ionicons name="bar-chart-outline" size={24} color={estaBloqueado ? '#94A3B8' : getDificultadColor(ejercicio.dificultad).text} />
-                                            <Text style={[styles.dificultad, { color: estaBloqueado ? '#94A3B8' : getDificultadColor(ejercicio.dificultad).text }]}>
-                                                {textoIntensidad(ejercicio.dificultad)}
-                                            </Text>
-                                        </View>
+                                        )}
                                     </View>
-                                    {estaBloqueado ? (
-                                        <View style={styles.bloqueadoBadge}>
-                                            <Ionicons name="lock-closed" size={26} color="#FFFFFF" />
-                                            <Text style={styles.bloqueadoText}>Bloqueado</Text>
-                                        </View>
-                                    ) : (
-                                        <View style={styles.verVideoBadge}>
-                                            <Ionicons name="play-circle" size={30} color="#FFFFFF" />
-                                            <Text style={styles.verVideoText}>Ver ejercicio</Text>
-                                        </View>
-                                    )}
-                                </View>
-                            </TouchableOpacity>
-                        );
-                    })
+                                </TouchableOpacity>
+                            );
+                        })}
+                    </View>
                 )}
-            </ScrollView>
-
-            <MenuInferior />
-        </SafeAreaView>
+            </Columna>
+        </PantallaCompleta>
     );
 }
 
 const styles = StyleSheet.create({
-    safeArea: {
-        flex: 1,
-        backgroundColor: '#F8FAFC'
-    },
     centeredContainer: {
         flex: 1,
         justifyContent: 'center',
         alignItems: 'center',
-        backgroundColor: '#F8FAFC'
+        paddingVertical: 120,
     },
     loadingText: {
         marginTop: 16,
-        fontSize: 18,
-        fontWeight: '600',
-        color: '#1E293B',
-    },
-    headerGradient: {
-        paddingHorizontal: 24,
-        paddingTop: 20,
-        paddingBottom: 40,
-        borderBottomLeftRadius: 32,
-        borderBottomRightRadius: 32,
-        ...Platform.select({
-            ios: {
-                shadowColor: '#1E3A8A',
-                shadowOffset: { width: 0, height: 8 },
-                shadowOpacity: 0.15,
-                shadowRadius: 16,
-            },
-            android: {
-                elevation: 8,
-            },
-            web: {
-                boxShadow: '0 8px 16px rgba(30, 58, 138, 0.15)',
-            }
-        }),
+        fontSize: 20,
+        fontWeight: '700',
+        color: '#FFFFFF',
     },
     headerTop: {
         flexDirection: 'row',
         flexWrap: 'wrap',
-        rowGap: 8,
+        rowGap: 12,
         justifyContent: 'space-between',
         alignItems: 'center',
-        marginBottom: 8,
+        marginBottom: 18,
+    },
+    headerTitleGroup: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 14,
+    },
+    backButton: {
+        width: 48,
+        height: 48,
+        borderRadius: 14,
+        backgroundColor: 'rgba(255, 255, 255, 0.12)',
+        borderWidth: 1,
+        borderColor: 'rgba(255, 255, 255, 0.2)',
+        justifyContent: 'center',
+        alignItems: 'center',
+        ...Platform.select({ web: { cursor: 'pointer' } as any }),
     },
     headerTitle: {
-        fontSize: 36,
+        fontSize: 32,
         fontWeight: '900',
         color: '#FFFFFF',
     },
     countBadge: {
-        backgroundColor: 'rgba(255,255,255,0.2)',
-        paddingHorizontal: 16,
-        paddingVertical: 8,
-        borderRadius: 20,
+        backgroundColor: 'rgba(255, 255, 255, 0.12)',
+        borderWidth: 1,
+        borderColor: 'rgba(255, 255, 255, 0.2)',
+        paddingHorizontal: 18,
+        paddingVertical: 10,
+        borderRadius: 999,
     },
     countText: {
-        color: '#FFFFFF',
-        fontSize: 18,
-        fontWeight: '700',
+        color: T.acento,
+        fontSize: 16,
+        fontWeight: '800',
     },
-    headerSubtitle: {
-        fontSize: 18,
-        color: '#DBEAFE',
-        marginBottom: 24,
-        fontWeight: '500',
+    conditionBanner: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
+        paddingHorizontal: 18,
+        paddingVertical: 14,
+        borderRadius: 16,
+        backgroundColor: 'rgba(255, 255, 255, 0.10)',
+        borderWidth: 1,
+        borderColor: 'rgba(255, 255, 255, 0.18)',
+        marginBottom: 18,
+    },
+    conditionBannerText: {
+        flex: 1,
+        color: '#D5DDF2',
+        fontSize: 17,
+        fontWeight: '600',
+        lineHeight: 24,
     },
     searchContainer: {
         flexDirection: 'row',
         alignItems: 'center',
         backgroundColor: '#FFFFFF',
-        borderRadius: 20,
-        paddingHorizontal: 20,
-        height: 60,
-        ...Platform.select({
-            ios: {
-                shadowColor: '#000',
-                shadowOffset: { width: 0, height: 4 },
-                shadowOpacity: 0.1,
-                shadowRadius: 12,
-            },
-            android: {
-                elevation: 5,
-            },
-            web: {
-                boxShadow: '0 4px 12px rgba(0, 0, 0, 0.1)',
-            }
-        }),
+        borderRadius: 16,
+        paddingHorizontal: 18,
+        height: 58,
+        marginBottom: 16,
     },
     searchIcon: {
         marginRight: 12,
@@ -562,124 +542,144 @@ const styles = StyleSheet.create({
     searchInput: {
         flex: 1,
         fontSize: 18,
-        color: '#1E293B',
-        fontWeight: '500',
+        color: '#0F172A',
+        fontWeight: '600',
         height: '100%',
     },
-    container: {
-        flex: 1,
-        marginTop: 16,
-    },
-    scrollContent: {
-        paddingHorizontal: 20,
-        paddingBottom: 100,
-    },
-    emptyContainer: {
-        alignItems: 'center',
-        justifyContent: 'center',
-        paddingVertical: 80,
-    },
-    emptyIconCircle: {
-        width: 120,
-        height: 120,
-        borderRadius: 60,
-        backgroundColor: '#F1F5F9',
-        justifyContent: 'center',
-        alignItems: 'center',
-        marginBottom: 24,
-    },
-    emptyText: {
-        fontSize: 22,
-        fontWeight: '800',
-        color: '#1E293B',
-        marginBottom: 8,
-    },
-    emptySubtext: {
-        fontSize: 18,
-        color: '#64748B',
-    },
-    conditionBanner: {
-        paddingHorizontal: 16,
-        paddingVertical: 12,
-        borderRadius: 20,
-        backgroundColor: 'rgba(255,255,255,0.2)',
-        borderWidth: 1,
-        borderColor: 'rgba(255,255,255,0.3)',
-        marginBottom: 16,
-    },
-    conditionBannerText: {
-        color: '#FFFFFF',
-        fontSize: 18,
-        fontWeight: '600',
-        lineHeight: 24,
-    },
-    warningBanner: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 8,
-        borderRadius: 16,
-        borderWidth: 1,
-        padding: 12,
-        marginHorizontal: 20,
+    categoryScroll: {
         marginBottom: 14,
     },
-    warningText: {
-        flex: 1,
-        fontSize: 18,
-        lineHeight: 25,
-        color: '#991B1B',
+    categoryContent: {
+        gap: 10,
+        paddingVertical: 4,
+    },
+    categoryChip: {
+        paddingHorizontal: 18,
+        paddingVertical: 11,
+        borderRadius: 999,
+        backgroundColor: 'rgba(255, 255, 255, 0.12)',
+        borderWidth: 1,
+        borderColor: 'rgba(255, 255, 255, 0.2)',
+        minHeight: 46,
+        justifyContent: 'center',
+        ...Platform.select({ web: { cursor: 'pointer' } as any }),
+    },
+    categoryChipActive: {
+        backgroundColor: T.primario,
+        borderColor: T.primario,
+    },
+    categoryChipText: {
+        color: '#FFFFFF',
+        fontSize: 16,
         fontWeight: '700',
+    },
+    categoryChipTextActive: {
+        color: '#FFFFFF',
+        fontWeight: '800',
     },
     recommendToggleRow: {
         flexDirection: 'row',
         justifyContent: 'flex-end',
-        marginTop: 12,
+        marginBottom: 22,
     },
     recommendToggle: {
         flexDirection: 'row',
         alignItems: 'center',
         gap: 8,
-        borderRadius: 999,
-        borderWidth: 1,
-        borderColor: '#2563EB',
-        paddingHorizontal: 14,
+        borderRadius: 12,
+        borderWidth: 1.5,
+        borderColor: T.acento,
+        paddingHorizontal: 16,
         paddingVertical: 10,
-        backgroundColor: 'rgba(255,255,255,0.15)',
+        minHeight: 48,
+        backgroundColor: 'rgba(255, 255, 255, 0.10)',
+        ...Platform.select({ web: { cursor: 'pointer' } as any }),
     },
     recommendToggleActive: {
-        backgroundColor: '#2563EB',
+        backgroundColor: T.primario,
+        borderColor: T.primario,
     },
     recommendToggleText: {
-        color: '#2563EB',
-        fontSize: 18,
+        color: '#FFFFFF',
+        fontSize: 16,
         fontWeight: '700',
     },
-    tarjetaEjercicio: { 
-        backgroundColor: '#FFFFFF', 
-        borderRadius: 24, 
-        padding: 20, 
-        marginBottom: 16,
+    emptyContainer: {
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingVertical: 64,
+        paddingHorizontal: 24,
+        backgroundColor: 'rgba(255, 255, 255, 0.08)',
+        borderRadius: 24,
+        borderWidth: 1,
+        borderColor: 'rgba(255, 255, 255, 0.15)',
+    },
+    emptyIconCircle: {
+        width: 104,
+        height: 104,
+        borderRadius: 52,
+        backgroundColor: 'rgba(56, 189, 248, 0.15)',
+        justifyContent: 'center',
+        alignItems: 'center',
+        marginBottom: 20,
+    },
+    emptyText: {
+        fontSize: 24,
+        fontWeight: '900',
+        color: '#FFFFFF',
+        marginBottom: 8,
+        textAlign: 'center',
+    },
+    emptySubtext: {
+        fontSize: 18,
+        color: '#D5DDF2',
+        textAlign: 'center',
+        lineHeight: 26,
+        maxWidth: 480,
+    },
+    primaryButton: {
+        marginTop: 22,
+        backgroundColor: T.primario,
+        borderRadius: 14,
+        minHeight: 54,
+        paddingHorizontal: 28,
+        justifyContent: 'center',
+        ...Platform.select({ web: { cursor: 'pointer' } as any }),
+    },
+    primaryButtonText: {
+        color: '#FFFFFF',
+        fontSize: 18,
+        fontWeight: '800',
+    },
+    grid: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        gap: 18,
+    },
+    tarjetaEjercicio: {
+        flexGrow: 1,
+        flexBasis: 300,
+        minWidth: 260,
+        backgroundColor: '#EEF1F6',
+        borderRadius: 22,
         overflow: 'hidden',
         ...Platform.select({
+            web: { cursor: 'pointer' } as any,
             ios: {
                 shadowColor: '#000',
                 shadowOffset: { width: 0, height: 6 },
-                shadowOpacity: 0.08,
-                shadowRadius: 16,
+                shadowOpacity: 0.25,
+                shadowRadius: 14,
             },
-            android: {
-                elevation: 4,
-            },
-            web: {
-                boxShadow: '0 6px 20px rgba(0, 0, 0, 0.08)',
-            }
+            android: { elevation: 6 },
         }),
-        borderWidth: 1,
-        borderColor: '#E2E8F0',
+    },
+    tarjetaBloqueada: {
+        opacity: 0.85,
     },
     thumbnailContainer: {
         width: '100%',
-        height: 200,
+        height: 180,
         position: 'relative',
         backgroundColor: '#0F172A',
     },
@@ -691,30 +691,30 @@ const styles = StyleSheet.create({
         ...StyleSheet.absoluteFillObject,
         justifyContent: 'center',
         alignItems: 'center',
-        backgroundColor: 'rgba(0, 0, 0, 0.25)',
+        backgroundColor: 'rgba(9, 19, 38, 0.30)',
     },
     playButton: {
-        width: 64,
-        height: 64,
-        borderRadius: 32,
-        backgroundColor: 'rgba(37, 99, 235, 0.9)',
+        width: 62,
+        height: 62,
+        borderRadius: 31,
+        backgroundColor: T.primario,
         justifyContent: 'center',
         alignItems: 'center',
         paddingLeft: 4,
-        ...Platform.select({
-            ios: {
-                shadowColor: '#2563EB',
-                shadowOffset: { width: 0, height: 4 },
-                shadowOpacity: 0.4,
-                shadowRadius: 12,
-            },
-            android: {
-                elevation: 8,
-            },
-            web: {
-                boxShadow: '0 4px 16px rgba(37, 99, 235, 0.4)',
-            }
-        }),
+    },
+    lockOverlay: {
+        ...StyleSheet.absoluteFillObject,
+        justifyContent: 'center',
+        alignItems: 'center',
+        backgroundColor: 'rgba(9, 19, 38, 0.55)',
+    },
+    lockCircle: {
+        width: 62,
+        height: 62,
+        borderRadius: 31,
+        backgroundColor: '#475569',
+        justifyContent: 'center',
+        alignItems: 'center',
     },
     durationBadge: {
         position: 'absolute',
@@ -722,15 +722,15 @@ const styles = StyleSheet.create({
         right: 12,
         flexDirection: 'row',
         alignItems: 'center',
-        backgroundColor: 'rgba(0, 0, 0, 0.7)',
+        backgroundColor: 'rgba(9, 19, 38, 0.85)',
         paddingHorizontal: 10,
         paddingVertical: 5,
         borderRadius: 8,
-        gap: 4,
+        gap: 5,
     },
     durationBadgeText: {
         color: '#FFFFFF',
-        fontSize: 18,
+        fontSize: 15,
         fontWeight: '700',
     },
     categoryBadge: {
@@ -739,194 +739,141 @@ const styles = StyleSheet.create({
         left: 12,
         flexDirection: 'row',
         alignItems: 'center',
-        backgroundColor: 'rgba(37, 99, 235, 0.85)',
+        backgroundColor: T.primario,
         paddingHorizontal: 10,
         paddingVertical: 5,
         borderRadius: 8,
-        gap: 4,
+        gap: 5,
     },
     categoryBadgeText: {
         color: '#FFFFFF',
-        fontSize: 18,
+        fontSize: 15,
         fontWeight: '700',
     },
     cardContent: {
-        padding: 20,
-    },
-    verVideoBadge: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 10,
-        minHeight: 60,
-        marginTop: 16,
-        borderRadius: 16,
-        backgroundColor: '#1D4ED8',
-    },
-    verVideoText: {
-        color: '#FFFFFF',
-        fontSize: 20,
-        fontWeight: '800',
+        padding: 18,
+        flex: 1,
     },
     tarjetaHeader: {
         flexDirection: 'row',
-        alignItems: 'center',
+        alignItems: 'flex-start',
+        gap: 12,
+        marginBottom: 12,
     },
     tarjetaIconContainer: {
-        width: 64,
-        height: 64,
-        borderRadius: 24,
+        width: 46,
+        height: 46,
+        borderRadius: 12,
+        backgroundColor: '#DBEAFE',
         justifyContent: 'center',
         alignItems: 'center',
-        marginRight: 16,
     },
     tarjetaInfo: {
         flex: 1,
     },
     ejercicioNombre: {
-        fontSize: 22,
-        fontWeight: '800',
-        marginBottom: 6,
-        lineHeight: 28,
+        fontSize: 20,
+        fontWeight: '900',
+        color: '#0F172A',
+        marginBottom: 4,
     },
     ejercicioDescripcion: {
-        fontSize: 18,
-        lineHeight: 26,
-    },
-    divider: {
-        height: 1,
-        backgroundColor: '#F1F5F9',
-        marginVertical: 16,
-    },
-    ejercicioFooter: {
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        gap: 10,
-    },
-    footerBadge: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 8,
-        paddingHorizontal: 14,
-        paddingVertical: 10,
-        borderRadius: 14,
-    },
-    footerText: {
-        fontSize: 18,
-        fontWeight: '700',
-    },
-    dificultad: {
-        fontSize: 18,
-        fontWeight: '800',
-    },
-    categoryScroll: {
-        marginTop: 10,
-        marginHorizontal: -24,
-    },
-    categoryContent: {
-        paddingLeft: 24,
-        paddingRight: 100,
-        gap: 12,
-        alignItems: 'center',
-        paddingVertical: 12, // Give room for chips and shadows
-    },
-    categoryChip: {
-        paddingHorizontal: 20,
-        paddingVertical: 10,
-        borderRadius: 20,
-        backgroundColor: 'rgba(255,255,255,0.15)',
-        borderWidth: 1,
-        borderColor: 'rgba(255,255,255,0.2)',
-    },
-    categoryChipActive: {
-        backgroundColor: '#FFFFFF',
-        ...Platform.select({
-            ios: {
-                shadowColor: '#000',
-                shadowOffset: { width: 0, height: 4 },
-                shadowOpacity: 0.1,
-                shadowRadius: 8,
-            },
-            android: {
-                elevation: 4,
-            },
-            web: {
-                boxShadow: '0 4px 8px rgba(0, 0, 0, 0.1)',
-            }
-        }),
-    },
-    categoryChipText: {
-        fontSize: 18,
-        fontWeight: '700',
-        color: '#DBEAFE',
-    },
-    categoryChipTextActive: {
-        color: '#1E3A8A',
-    },
-    tarjetaBloqueada: {
-        opacity: 0.85,
-        borderColor: '#CBD5E1',
-    },
-    lockOverlay: {
-        ...StyleSheet.absoluteFillObject,
-        justifyContent: 'center',
-        alignItems: 'center',
-        backgroundColor: 'rgba(15, 23, 42, 0.55)',
-    },
-    lockCircle: {
-        width: 72,
-        height: 72,
-        borderRadius: 36,
-        backgroundColor: 'rgba(100, 116, 139, 0.85)',
-        justifyContent: 'center',
-        alignItems: 'center',
-        ...Platform.select({
-            ios: {
-                shadowColor: '#000',
-                shadowOffset: { width: 0, height: 4 },
-                shadowOpacity: 0.3,
-                shadowRadius: 8,
-            },
-            android: {
-                elevation: 6,
-            },
-            web: {
-                boxShadow: '0 4px 12px rgba(0, 0, 0, 0.3)',
-            }
-        }),
+        fontSize: 16,
+        lineHeight: 22,
+        color: '#334155',
     },
     lockedBanner: {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 10,
-        borderRadius: 14,
-        borderWidth: 1,
-        borderColor: '#FDE68A',
+        gap: 8,
         backgroundColor: '#FEF9C3',
-        paddingHorizontal: 14,
-        paddingVertical: 12,
-        marginTop: 12,
+        borderColor: '#FACC15',
+        borderWidth: 1,
+        borderRadius: 12,
+        padding: 10,
+        marginBottom: 12,
     },
     lockedBannerText: {
         flex: 1,
-        fontSize: 16,
+        fontSize: 15,
         fontWeight: '700',
-        color: '#854D0E',
-        lineHeight: 22,
+        color: '#713F12',
+    },
+    warningBanner: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+        borderRadius: 12,
+        borderWidth: 1,
+        padding: 10,
+        marginBottom: 12,
+    },
+    warningText: {
+        flex: 1,
+        fontSize: 15,
+        lineHeight: 21,
+        color: '#991B1B',
+        fontWeight: '700',
+    },
+    divider: {
+        height: 1,
+        backgroundColor: '#CBD5E1',
+        marginVertical: 12,
+    },
+    ejercicioFooter: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        gap: 8,
+        marginBottom: 14,
+        marginTop: 'auto',
+    },
+    footerBadge: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        backgroundColor: '#E2E8F0',
+        paddingHorizontal: 12,
+        paddingVertical: 6,
+        borderRadius: 10,
+    },
+    footerText: {
+        fontSize: 15,
+        fontWeight: '700',
+        color: '#1E293B',
+    },
+    dificultad: {
+        fontSize: 15,
+        fontWeight: '700',
+    },
+    verVideoBadge: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 8,
+        backgroundColor: T.primario,
+        borderRadius: 12,
+        paddingVertical: 13,
+        minHeight: 50,
+    },
+    verVideoText: {
+        color: '#FFFFFF',
+        fontSize: 16,
+        fontWeight: '800',
+        letterSpacing: 0.8,
     },
     bloqueadoBadge: {
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
-        gap: 10,
-        minHeight: 60,
-        marginTop: 16,
-        borderRadius: 16,
-        backgroundColor: '#94A3B8',
+        gap: 8,
+        backgroundColor: '#64748B',
+        borderRadius: 12,
+        paddingVertical: 13,
+        minHeight: 50,
     },
     bloqueadoText: {
         color: '#FFFFFF',
-        fontSize: 20,
+        fontSize: 16,
         fontWeight: '800',
     },
 });
