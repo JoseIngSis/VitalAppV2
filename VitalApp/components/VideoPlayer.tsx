@@ -1,8 +1,6 @@
 import React, { useState, useCallback, useRef, useEffect } from 'react';
-import { View, StyleSheet, Dimensions, ActivityIndicator, Text, Linking, TouchableOpacity, Platform } from 'react-native';
+import { View, StyleSheet, ActivityIndicator, Text, Linking, TouchableOpacity, Platform, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-
-const { width } = Dimensions.get('window');
 
 interface VideoPlayerProps {
     videoId: string;
@@ -12,14 +10,13 @@ interface VideoPlayerProps {
     onReady?: () => void;
 }
 
-// ---------- Web: iframe nativo de YouTube ----------
+// ---------- Web: iframe nativo de YouTube responsivo 100% ----------
 function VideoPlayerWeb({ videoId, playing = true, onReady, onEnd, onProgress }: VideoPlayerProps) {
     const cleanId = getCleanId(videoId);
     const [error, setError] = useState(false);
     const iframeRef = useRef<any>(null);
 
     useEffect(() => {
-        // Llamar onReady tras un breve delay (el iframe tarda en montarse)
         const t = setTimeout(() => { if (onReady) onReady(); }, 800);
         return () => clearTimeout(t);
     }, []);
@@ -51,7 +48,6 @@ function VideoPlayerWeb({ videoId, playing = true, onReady, onEnd, onProgress }:
         };
         if (typeof window !== 'undefined') {
             window.addEventListener('message', listener);
-            // Polling de respaldo cada 2s
             interval = setInterval(() => {
                 try {
                     iframeRef.current?.contentWindow?.postMessage(
@@ -86,14 +82,14 @@ function VideoPlayerWeb({ videoId, playing = true, onReady, onEnd, onProgress }:
     const embedUrl = `https://www.youtube.com/embed/${cleanId}?autoplay=1&rel=0&modestbranding=1&enablejsapi=1&origin=${typeof window !== 'undefined' ? window.location.origin : ''}`;
 
     return (
-        <View style={[styles.container, { height: 220 }]}>
+        <View style={styles.container}>
             {/* @ts-ignore — iframe solo existe en web */}
             <iframe
                 ref={iframeRef}
                 src={embedUrl}
                 width="100%"
-                height="220"
-                style={{ border: 'none', display: 'block' }}
+                height="100%"
+                style={{ width: '100%', height: '100%', border: 'none', display: 'block' }}
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                 allowFullScreen
                 title="Exercise Video"
@@ -105,8 +101,11 @@ function VideoPlayerWeb({ videoId, playing = true, onReady, onEnd, onProgress }:
 
 // ---------- Mobile: react-native-youtube-iframe ----------
 function VideoPlayerNative({ videoId, playing = true, onEnd, onProgress, onReady }: VideoPlayerProps) {
-    // Importación diferida para evitar errores en web
     const YoutubePlayer = require('react-native-youtube-iframe').default;
+    const { width } = useWindowDimensions();
+    const playerWidth = Math.max(280, width - 40);
+    const playerHeight = Math.round((playerWidth * 9) / 16);
+
     const cleanId = getCleanId(videoId);
     const playerRef = useRef<any>(null);
     const [cargando, setCargando] = useState(true);
@@ -170,8 +169,8 @@ function VideoPlayerNative({ videoId, playing = true, onEnd, onProgress, onReady
             )}
             <YoutubePlayer
                 ref={playerRef}
-                height={220}
-                width={width}
+                height={playerHeight}
+                width={playerWidth}
                 videoId={cleanId}
                 play={playing}
                 forceAndroidAutoplay={true}
@@ -214,6 +213,9 @@ export default function VideoPlayer(props: VideoPlayerProps) {
 
 const styles = StyleSheet.create({
     container: {
+        width: '100%',
+        height: '100%',
+        flex: 1,
         backgroundColor: '#000000',
     },
     loadingContainer: {
@@ -230,7 +232,9 @@ const styles = StyleSheet.create({
         fontSize: 18,
     },
     errorContainer: {
-        height: 220,
+        width: '100%',
+        height: '100%',
+        minHeight: 240,
         backgroundColor: '#1A1A1A',
         justifyContent: 'center',
         alignItems: 'center',

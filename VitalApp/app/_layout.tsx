@@ -11,9 +11,22 @@ import { sesionTerminada } from "../utils/api";
 import { leerTamanoLetra, aplicarTamanoLetra } from "../utils/tamanoLetra";
 import AlarmaGlobal from "../components/AlarmaGlobal";
 
-// Pantallas que se pueden ver sin haber iniciado sesión
-// Línea 12 de app/_layout.tsx:
-const PANTALLAS_ANCHAS = ["login", "consentimiento", "valoracion", "cuidador", "home", "ejercicios", "estadisticas", "enfermedades", "recordatorios", "mis-datos", "perfil" ];
+// Pantallas que ocupan el 100% del ancho en escritorio
+const PANTALLAS_ANCHAS = [
+  "login",
+  "consentimiento",
+  "valoracion",
+  "cuidador",
+  "home",
+  "ejercicios",
+  "estadisticas",
+  "enfermedades",
+  "recordatorios",
+  "mis-datos",
+  "perfil",
+  "detalle-ejercicio",
+  "admin",
+];
 
 const RUTAS_PUBLICAS = ["/", "/login"];
 
@@ -25,15 +38,12 @@ export default function RootLayout() {
   const { width } = useWindowDimensions();
   const isDesktop = width >= 768;
   const pathname = usePathname();
-  // En pantallas anchas el contenido se centra (máx. 1200 px); los costados toman
-  // el color del tema para que no queden franjas blancas en modo oscuro
   const [fondo, setFondo] = useState(FONDO_CLARO);
 
   useEffect(() => {
     AsyncStorage.getItem("darkMode")
       .then((v) => setFondo(v === "true" ? FONDO_OSCURO : FONDO_CLARO))
       .catch(() => {});
-    // Tamaño de letra elegido en Perfil (se aplica en todas las pantallas)
     leerTamanoLetra()
       .then(aplicarTamanoLetra)
       .catch(() => {});
@@ -174,6 +184,7 @@ export default function RootLayout() {
           <Stack.Screen name="perfil" />
           <Stack.Screen name="detalle-ejercicio" />
           <Stack.Screen name="recordatorios" />
+          <Stack.Screen name="admin" />
           <Stack.Screen name="modal" options={{ presentation: 'modal' }} />
         </Stack>
         <AlarmaGlobal />

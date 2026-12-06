@@ -6,19 +6,19 @@ import {
     ScrollView,
     TouchableOpacity,
     SafeAreaView,
-    Dimensions,
     Modal,
     ActivityIndicator,
     StatusBar,
     Platform,
-    Linking
+    Linking,
+    useWindowDimensions
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { WebView } from 'react-native-webview';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useTheme } from '../hooks/useTheme';
+import { usePaletaVital } from '../hooks/usePaletaVital';
+import { T } from '../constants/tema';
 import VideoPlayer from '../components/VideoPlayer';
 import * as Speech from 'expo-speech';
 import { getVideoIdForExercise } from '../constants/exercises';
@@ -45,8 +45,6 @@ const ESCALA_ESFUERZO = [
     { valor: 6, texto: 'Moderado' }, { valor: 7, texto: 'Fuerte' }, { valor: 8, texto: 'Fuerte' },
     { valor: 9, texto: 'Muy fuerte' }, { valor: 10, texto: 'Máximo' },
 ];
-
-const { width } = Dimensions.get('window');
 
 // Instrucciones paso a paso según el tipo de ejercicio; se muestran en texto y se leen en voz alta
 function obtenerPasos(nombre: string): string[] {
@@ -118,34 +116,29 @@ function caloriasPorSegundos(segundos: number): number {
 export default function DetalleEjercicioScreen() {
     const params = useLocalSearchParams();
     const router = useRouter();
-    const { colors, temaOscuro } = useTheme();
+    const { p, temaOscuro } = usePaletaVital();
+    const { width } = useWindowDimensions();
+    const esPantallaGrande = width >= 900;
+
     const [completado, setCompletado] = useState(false);
     const [modalVisible, setModalVisible] = useState(false);
     const [cargando, setCargando] = useState(true);
     const [segundosVistos, setSegundosVistos] = useState(0);
-    // Pausa propia de la app: detiene el video y el contador de tiempo
     const [pausado, setPausado] = useState(false);
     const alternarPausa = () => {
         if (!pausado) Speech.stop();
-        setPausado(p => !p);
+        setPausado(prev => !prev);
     };
-    // Seguridad: aviso previo obligatorio, botón de paro y esfuerzo percibido al terminar
-    // En una rutina el aviso y el calentamiento solo se muestran en el primer ejercicio
     const [seguridadAceptada, setSeguridadAceptada] = useState(!!params.index && params.index !== '0');
     const [detenido, setDetenido] = useState(false);
     const [alarmaVisible, setAlarmaVisible] = useState(false);
     const [esfuerzoVisible, setEsfuerzoVisible] = useState(false);
-
-
-
-
 
     const getParamString = (value: string | string[] | undefined): string => {
         if (Array.isArray(value)) return value[0] || '';
         return value || '';
     };
 
-    // Parsing params for routine support
     const routineData = params.routine ? JSON.parse(getParamString(params.routine)) : null;
     const currentIndex = parseInt(getParamString(params.index)) || 0;
 
@@ -162,7 +155,6 @@ export default function DetalleEjercicioScreen() {
         categoria: getParamString(params.categoria)
     };
 
-    // Aviso por las enfermedades registradas en Mi salud (mismo texto que Inicio y Ejercicios)
     const [condiciones, setCondiciones] = useState<string[]>([]);
     useEffect(() => {
         cargarCondiciones().then(setCondiciones).catch(() => setCondiciones([]));
@@ -170,7 +162,6 @@ export default function DetalleEjercicioScreen() {
     const avisoSalud = evaluarEjercicio(ejercicio.categoria, condiciones);
     const pasos = obtenerPasos(ejercicio.nombre);
 
-    // RF08 / RNF04: las instrucciones también se escuchan (voz del sistema, sin archivos de audio)
     const [hablando, setHablando] = useState(false);
     const escucharInstrucciones = () => {
         if (hablando) {
@@ -178,7 +169,7 @@ export default function DetalleEjercicioScreen() {
             setHablando(false);
             return;
         }
-        const texto = [`${ejercicio.nombre}.`, ...pasos.map((p, i) => `Paso ${i + 1}. ${p}`)].join(' ');
+        const texto = [`${ejercicio.nombre}.`, ...pasos.map((paso, i) => `Paso ${i + 1}. ${paso}`)].join(' ');
         setHablando(true);
         Speech.speak(texto, {
             language: 'es-MX',
@@ -190,8 +181,6 @@ export default function DetalleEjercicioScreen() {
     };
     useEffect(() => () => { Speech.stop(); }, []);
 
-    // Guarda la sesión en la BD (RF registro de sesión). Los ejercicios de rutinas
-    // predefinidas no tienen video en la BD y se guardan por nombre.
     const registrarSesion = async (completada: boolean, esfuerzo: number | null, comentarios: string | null) => {
         try {
             await fetchSeguro(`${API_URL}/ejercicio-realizado`, {
@@ -200,7 +189,6 @@ export default function DetalleEjercicioScreen() {
                     id_video: ejercicio.idVideo,
                     nombre_ejercicio: ejercicio.nombre,
                     duracion_segundos: Math.round(segundosVistos),
-                    // Calorías según el tiempo real de la sesión, no la duración planeada del video
                     calorias_quemadas: completada ? caloriasPorSegundos(segundosVistos) : null,
                     nivel_esfuerzo: esfuerzo,
                     completado: completada ? 1 : 0,
@@ -238,14 +226,9 @@ export default function DetalleEjercicioScreen() {
         setCelebrationVisible(true);
     };
 
-    // Anti-trampa: requiere ver al menos 1/3 de la duración real del video
     const TIEMPO_MINIMO = Math.max(15, Math.floor(ejercicio.duracion / 3));
-
     const [celebrationVisible, setCelebrationVisible] = useState(false);
 
-    // Se llama después de guardar la sesión (botón de la celebración). El tiempo mínimo ya se
-    // revisó en handleCompletar; volver a revisarlo aquí dejaba al usuario atascado en el mismo
-    // ejercicio cuando usaba «Ya terminé», y la rutina volvía a empezar por el primero.
     const irAlSiguiente = () => {
         if (routineData && currentIndex < routineData.exercises.length - 1) {
             const nextIndex = currentIndex + 1;
@@ -257,7 +240,6 @@ export default function DetalleEjercicioScreen() {
                     id: (nextIndex + 1).toString(),
                     nombre: nextExercise.name,
                     descripcion: `Parte de la rutina: ${routineData.title}`,
-                    // Los ejercicios de rutinas del admin traen su duración, video, fuente y contraindicaciones
                     duracion: nextExercise.duracion || '300',
                     dificultad: 'Fácil',
                     url: encodeURIComponent(nextVideoId),
@@ -283,13 +265,7 @@ export default function DetalleEjercicioScreen() {
         }
 
         setCompletado(true);
-        // El progreso (ejercicios, minutos, calorías, racha) se guarda solo en la BD al elegir el
-        // esfuerzo percibido; todas las pantallas lo leen de ahí para que sea el de esta cuenta.
-
-        // Antes de celebrar se pide el esfuerzo percibido; al elegirlo se guarda la sesión
         setEsfuerzoVisible(true);
-        
-        // El modal de celebración se encargará de avanzar o volver
     };
 
     const getYouTubeId = (url: string) => {
@@ -297,14 +273,12 @@ export default function DetalleEjercicioScreen() {
         const cleanUrl = url.trim();
         if (cleanUrl.length === 11) return cleanUrl;
         
-        // Expresión regular robusta para varios formatos
         const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/;
         const match = cleanUrl.match(regExp);
         if (match && match[2].length === 11) {
             return match[2];
         }
         
-        // Fallback manual si el regex falla
         if (cleanUrl.includes('v=')) return cleanUrl.split('v=')[1].split('&')[0].substring(0, 11);
         if (cleanUrl.includes('youtu.be/')) return cleanUrl.split('youtu.be/')[1].split('?')[0].substring(0, 11);
         if (cleanUrl.includes('embed/')) return cleanUrl.split('embed/')[1].split('?')[0].substring(0, 11);
@@ -314,7 +288,6 @@ export default function DetalleEjercicioScreen() {
 
     const videoId = getYouTubeId(ejercicio.url) || getVideoIdForExercise(ejercicio.nombre);
 
-    // Soporte para seguimiento de tiempo en Web o sin video
     useEffect(() => {
         let interval: any;
         if ((Platform.OS === 'web' || !videoId) && !cargando && seguridadAceptada && !detenido && !pausado) {
@@ -329,23 +302,36 @@ export default function DetalleEjercicioScreen() {
         if (!videoId) setCargando(false);
     }, [videoId]);
 
+    const colorAcento = temaOscuro ? T.acento : T.primario;
+    const intensidadEstilo = colorIntensidad(ejercicio.dificultad, temaOscuro);
+
+    // En PC (width >= 900) usamos ancho tipo Modo Teatro de YouTube (hasta 1200px)
+    const anchoContenedor = esPantallaGrande ? 1200 : T.anchoMax;
+
     return (
-        <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.bg }]}>
-            <StatusBar barStyle={colors.statusBarStyle} backgroundColor={colors.bg} />
+        <SafeAreaView style={styles.safeArea}>
+            <StatusBar barStyle="light-content" backgroundColor={T.fondo} />
             
-            {/* Cabecera pegajosa */}
-            <View style={[styles.topHeader, { backgroundColor: colors.bg, borderBottomColor: colors.cardBorder, borderBottomWidth: 1 }]}>
-                <TouchableOpacity onPress={() => {
-                    if (router.canGoBack()) {
-                        router.back();
-                    } else {
-                        router.replace('/(tabs)/ejercicios');
-                    }
-                }} style={styles.backButton}>
-                    <Ionicons name="arrow-back" size={28} color={colors.text} />
-                </TouchableOpacity>
-                <Text style={[styles.topHeaderTitle, { color: colors.text }]} numberOfLines={1}>{ejercicio.nombre}</Text>
-                <View style={{ width: 44 }} />
+            {/* Cabecera oscura con botón de regreso circular */}
+            <View style={styles.topHeader}>
+                <View style={[styles.headerInner, { maxWidth: anchoContenedor }]}>
+                    <TouchableOpacity
+                        onPress={() => {
+                            if (router.canGoBack()) {
+                                router.back();
+                            } else {
+                                router.replace('/(tabs)/ejercicios');
+                            }
+                        }}
+                        style={styles.backButton}
+                        accessibilityRole="button"
+                        accessibilityLabel="Volver"
+                    >
+                        <Ionicons name="arrow-back" size={26} color="#FFFFFF" />
+                    </TouchableOpacity>
+                    <Text style={styles.topHeaderTitle} numberOfLines={1}>{ejercicio.nombre}</Text>
+                    <View style={{ width: 48 }} />
+                </View>
             </View>
 
             <ScrollView 
@@ -356,273 +342,281 @@ export default function DetalleEjercicioScreen() {
                 keyboardShouldPersistTaps="handled"
                 contentContainerStyle={[styles.scrollContent, { flexGrow: 1, paddingBottom: 130 }]}
             >
-                <View style={styles.webContainer}>
-                {/* Aviso por enfermedad: rojo si no es recomendado, amarillo si es solo precaución */}
-                {!!avisoSalud.aviso && (
-                    <View
-                        style={[styles.avisoSalud, avisoSalud.evitar ? styles.avisoSaludRojo : styles.avisoSaludAmarillo]}
-                        accessibilityRole="alert"
-                    >
-                        <Ionicons
-                            name={avisoSalud.evitar ? 'warning' : 'alert-circle'}
-                            size={30}
-                            color={avisoSalud.evitar ? '#991B1B' : '#854D0E'}
-                        />
-                        <View style={{ flex: 1 }}>
-                            <Text style={[styles.avisoSaludTitulo, { color: avisoSalud.evitar ? '#991B1B' : '#854D0E' }]}>
-                                {avisoSalud.evitar ? 'No recomendado para tu salud' : 'Precaución'}
-                            </Text>
-                            <Text style={[styles.avisoSaludTexto, { color: avisoSalud.evitar ? '#7F1D1D' : '#713F12' }]}>
-                                {avisoSalud.aviso}
-                            </Text>
-                        </View>
-                    </View>
-                )}
-                {/* Aviso de seguridad previo: el video no aparece hasta aceptarlo */}
-                {!seguridadAceptada ? (
-                    <View style={[styles.contentSection, { backgroundColor: colors.card, borderColor: '#2563EB', borderWidth: 2, marginTop: 10 }]}>
-                        <View style={styles.sectionHeader}>
-                            <Ionicons name="shield-checkmark" size={30} color="#2563EB" />
-                            <Text style={[styles.sectionTitle, { color: colors.text }]}>Antes de empezar</Text>
-                        </View>
-                        <Text style={[styles.sectionText, { color: colors.text, fontWeight: '700' }]}>1. Calentamiento (3 a 5 minutos)</Text>
-                        <Text style={[styles.sectionText, { color: colors.textSecondary, marginBottom: 12 }]}>
-                            Marcha suave en tu lugar, gira los hombros y mueve los tobillos. Ten una silla firme cerca.
-                        </Text>
-                        {!!ejercicio.contraindicaciones && (
-                            <>
-                                <Text style={[styles.sectionText, { color: colors.text, fontWeight: '700' }]}>2. No hagas este ejercicio si…</Text>
-                                <Text style={[styles.sectionText, { color: colors.textSecondary, marginBottom: 12 }]}>{ejercicio.contraindicaciones}</Text>
-                            </>
-                        )}
-                        <Text style={[styles.sectionText, { color: '#B91C1C', fontWeight: '800' }]}>
-                            {ejercicio.contraindicaciones ? '3' : '2'}. Detente de inmediato si sientes:
-                        </Text>
-                        {SENALES_ALARMA.map(senal => (
-                            <Text key={senal} style={[styles.sectionText, { color: colors.text }]}>•  {senal}</Text>
-                        ))}
-                        <TouchableOpacity
-                            style={{ backgroundColor: '#1D4ED8', borderRadius: 16, minHeight: 64, justifyContent: 'center', alignItems: 'center', marginTop: 18 }}
-                            onPress={() => setSeguridadAceptada(true)}
+                <View style={[styles.webContainer, { maxWidth: anchoContenedor }]}>
+                    {/* Aviso por enfermedad */}
+                    {!!avisoSalud.aviso && (
+                        <View
+                            style={[styles.avisoSalud, avisoSalud.evitar ? styles.avisoSaludRojo : styles.avisoSaludAmarillo]}
+                            accessibilityRole="alert"
                         >
-                            <Text style={{ color: '#FFFFFF', fontSize: 21, fontWeight: '800' }}>Ya calenté, empezar</Text>
-                        </TouchableOpacity>
-                    </View>
-                ) : detenido ? (
-                    <View style={[styles.contentSection, { backgroundColor: colors.card, borderColor: colors.cardBorder, alignItems: 'center', marginTop: 10 }]}>
-                        <Ionicons name="hand-left" size={48} color="#DC2626" />
-                        <Text style={[styles.sectionTitle, { color: colors.text, textAlign: 'center' }]}>Ejercicio detenido</Text>
-                    </View>
-                ) : videoId ? (
-                    <>
-                        <View style={styles.videoCard}>
-                            <View style={styles.videoContainer}>
-                                <VideoPlayer 
-                                    videoId={videoId} 
-                                    playing={!pausado}
-                                    onEnd={() => { if (!completado) handleCompletar(false); }} 
-                                    onProgress={(segundos) => setSegundosVistos(segundos)}
-                                    onReady={() => setCargando(false)}
-                                />
+                            <Ionicons
+                                name={avisoSalud.evitar ? 'warning' : 'alert-circle'}
+                                size={30}
+                                color={avisoSalud.evitar ? '#991B1B' : '#854D0E'}
+                            />
+                            <View style={{ flex: 1 }}>
+                                <Text style={[styles.avisoSaludTitulo, { color: avisoSalud.evitar ? '#991B1B' : '#854D0E' }]}>
+                                    {avisoSalud.evitar ? 'No recomendado para tu salud' : 'Precaución'}
+                                </Text>
+                                <Text style={[styles.avisoSaludTexto, { color: avisoSalud.evitar ? '#7F1D1D' : '#713F12' }]}>
+                                    {avisoSalud.aviso}
+                                </Text>
+                            </View>
+                        </View>
+                    )}
 
-                                {cargando && (
-                                    <View style={styles.loadingOverlay}>
-                                        <ActivityIndicator size="large" color="#3B82F6" />
-                                        <Text style={styles.loadingText}>Cargando tu video...</Text>
+                    {/* Reproductor grande tipo YouTube o aviso previo */}
+                    {!seguridadAceptada ? (
+                        <View style={[styles.contentSection, { backgroundColor: p.cardBg, borderColor: colorAcento, borderWidth: 2, marginTop: 10, maxWidth: 680, alignSelf: 'center', width: '92%' }]}>
+                            <View style={styles.sectionHeader}>
+                                <Ionicons name="shield-checkmark" size={30} color={colorAcento} />
+                                <Text style={[styles.sectionTitle, { color: p.textoPrincipal }]}>Antes de empezar</Text>
+                            </View>
+                            <Text style={[styles.sectionText, { color: p.textoPrincipal, fontWeight: '700' }]}>1. Calentamiento (3 a 5 minutos)</Text>
+                            <Text style={[styles.sectionText, { color: p.textoSecundario, marginBottom: 12 }]}>
+                                Marcha suave en tu lugar, gira los hombros y mueve los tobillos. Ten una silla firme cerca.
+                            </Text>
+                            {!!ejercicio.contraindicaciones && (
+                                <>
+                                    <Text style={[styles.sectionText, { color: p.textoPrincipal, fontWeight: '700' }]}>2. No hagas este ejercicio si…</Text>
+                                    <Text style={[styles.sectionText, { color: p.textoSecundario, marginBottom: 12 }]}>{ejercicio.contraindicaciones}</Text>
+                                </>
+                            )}
+                            <Text style={[styles.sectionText, { color: temaOscuro ? '#FCA5A5' : '#B91C1C', fontWeight: '800', marginBottom: 4 }]}>
+                                {ejercicio.contraindicaciones ? '3' : '2'}. Detente de inmediato si sientes:
+                            </Text>
+                            {SENALES_ALARMA.map(senal => (
+                                <Text key={senal} style={[styles.sectionText, { color: p.textoPrincipal }]}>•  {senal}</Text>
+                            ))}
+                            <TouchableOpacity
+                                style={styles.botonCalente}
+                                onPress={() => setSeguridadAceptada(true)}
+                                activeOpacity={0.85}
+                            >
+                                <Text style={{ color: '#FFFFFF', fontSize: 20, fontWeight: '800' }}>Ya calenté, empezar</Text>
+                            </TouchableOpacity>
+                        </View>
+                    ) : detenido ? (
+                        <View style={[styles.contentSection, { backgroundColor: p.cardBg, borderColor: p.cardBorder, alignItems: 'center', marginTop: 10 }]}>
+                            <Ionicons name="hand-left" size={48} color={temaOscuro ? '#F87171' : '#DC2626'} />
+                            <Text style={[styles.sectionTitle, { color: p.textoPrincipal, textAlign: 'center', marginTop: 8 }]}>Ejercicio detenido</Text>
+                        </View>
+                    ) : videoId ? (
+                        <>
+                            <View style={[styles.videoCard, esPantallaGrande && styles.videoCardTheater]}>
+                                <View style={[styles.videoContainer, esPantallaGrande && styles.videoContainerTheater]}>
+                                    <VideoPlayer 
+                                        videoId={videoId} 
+                                        playing={!pausado}
+                                        onEnd={() => { if (!completado) handleCompletar(false); }} 
+                                        onProgress={(segundos) => setSegundosVistos(segundos)}
+                                        onReady={() => setCargando(false)}
+                                    />
+
+                                    {cargando && (
+                                        <View style={styles.loadingOverlay}>
+                                            <ActivityIndicator size="large" color={T.acento} />
+                                            <Text style={styles.loadingText}>Cargando tu video...</Text>
+                                        </View>
+                                    )}
+                                </View>
+                            </View>
+
+                            {/* Enlace por si el video no carga */}
+                            <TouchableOpacity 
+                                style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: -8, marginBottom: 20, gap: 8 }}
+                                onPress={() => {
+                                    if (typeof window !== 'undefined') {
+                                        window.open(`https://www.youtube.com/watch?v=${videoId}`, '_blank');
+                                    } else {
+                                        Linking.openURL(`https://www.youtube.com/watch?v=${videoId}`);
+                                    }
+                                }}
+                            >
+                                <Ionicons name="open-outline" size={18} color={T.textoSobreFondoSuave} />
+                                <Text style={{ color: T.textoSobreFondoSuave, fontSize: 17, textDecorationLine: 'underline', fontWeight: '600' }}>
+                                    ¿Problemas con el video? Ábrelo en YouTube
+                                </Text>
+                            </TouchableOpacity>
+                        </>
+                    ) : (
+                        <View style={[styles.contentSection, { backgroundColor: p.cardBg, borderColor: colorAcento, alignItems: 'center', marginTop: 10 }]}>
+                            <Ionicons name="barbell" size={48} color={colorAcento} style={{ marginBottom: 10 }} />
+                            <Text style={[styles.sectionTitle, { color: p.textoPrincipal, textAlign: 'center' }]}>Ejercicio sin video</Text>
+                            <Text style={[styles.sectionText, { color: p.textoSecundario, textAlign: 'center', marginTop: 5 }]}>
+                                Sigue las instrucciones paso a paso que aparecen más abajo. El temporizador avanzará automáticamente.
+                            </Text>
+                        </View>
+                    )}
+
+                    {/* Debajo del video: en PC se divide en 2 columnas como YouTube (Info a la izquierda, Pasos a la derecha) */}
+                    <View style={esPantallaGrande ? styles.columnasPC : undefined}>
+                        {/* Columna Izquierda: Título, métricas, descripción y botón completar */}
+                        <View style={esPantallaGrande ? styles.columnaIzquierdaPC : undefined}>
+                            <View style={styles.heroSection}>
+                                <Text style={styles.heroTitle}>{ejercicio.nombre}</Text>
+                                
+                                <View style={styles.badgesRow}>
+                                    <View style={styles.badge}>
+                                        <Ionicons name="time" size={20} color={T.acento} />
+                                        <Text style={styles.badgeText}>{Math.floor(ejercicio.duracion / 60)} min</Text>
                                     </View>
+                                    <View style={[styles.badge, { backgroundColor: intensidadEstilo.fondo, borderColor: 'transparent' }]}>
+                                        <Ionicons name="bar-chart" size={20} color={intensidadEstilo.texto} />
+                                        <Text style={[styles.badgeText, { color: intensidadEstilo.texto }]}>{textoIntensidad(ejercicio.dificultad)}</Text>
+                                    </View>
+                                </View>
+                            </View>
+
+                            {/* Métricas dinámicas */}
+                            <View style={styles.metricsGrid}>
+                                <View style={[styles.metricCard, { backgroundColor: p.cardBg, borderColor: p.cardBorder }]}>
+                                    <Text style={[styles.metricValue, { color: temaOscuro ? T.acento : T.primarioOscuro }]}>
+                                        {ejercicio.duracion >= 60 
+                                            ? `${Math.floor(ejercicio.duracion / 60)}:${String(ejercicio.duracion % 60).padStart(2, '0')}`
+                                            : `${ejercicio.duracion}s`}
+                                    </Text>
+                                    <Text style={[styles.metricLabel, { color: p.textoSecundario }]}>Duración</Text>
+                                </View>
+                                <View style={[styles.metricCard, { backgroundColor: p.cardBg, borderColor: p.cardBorder }]}>
+                                    <Text style={[styles.metricValue, { color: temaOscuro ? T.acento : T.primarioOscuro }]}>
+                                        {Math.max(5, Math.floor(ejercicio.duracion / 60) * 4)}
+                                    </Text>
+                                    <Text style={[styles.metricLabel, { color: p.textoSecundario }]}>Cal. estimadas</Text>
+                                </View>
+                                <View style={[styles.metricCard, { backgroundColor: p.cardBg, borderColor: p.cardBorder }]}>
+                                    <Text style={[styles.metricValue, { color: temaOscuro ? '#34D399' : '#059669', fontSize: 22 }]}>
+                                        {Math.floor(TIEMPO_MINIMO / 60) > 0 
+                                            ? `${Math.floor(TIEMPO_MINIMO / 60)}:${String(TIEMPO_MINIMO % 60).padStart(2, '0')}`
+                                            : `${TIEMPO_MINIMO}s`}
+                                    </Text>
+                                    <Text style={[styles.metricLabel, { color: p.textoSecundario }]}>Mín. requerido</Text>
+                                </View>
+                            </View>
+
+                            {/* Descripción */}
+                            <View style={[styles.contentSection, { backgroundColor: p.cardBg, borderColor: p.cardBorder }]}>
+                                <View style={styles.sectionHeader}>
+                                    <Ionicons name="information-circle" size={28} color={colorAcento} />
+                                    <Text style={[styles.sectionTitle, { color: p.textoPrincipal }]}>¿De qué trata?</Text>
+                                </View>
+                                <Text style={[styles.sectionText, { color: p.textoSecundario }]}>
+                                    {ejercicio.descripcion || 'Este ejercicio está cuidadosamente diseñado para cuidar tus articulaciones y mejorar tu calidad de vida diaria.'}
+                                </Text>
+                                {!!ejercicio.fuente && (
+                                    <Text style={[styles.sectionText, { color: p.textoSecundario, fontStyle: 'italic', marginTop: 8 }]}>
+                                        Fuente: {ejercicio.fuente}
+                                    </Text>
                                 )}
                             </View>
-                        </View>
 
-                        {/* Botón de fallback por si el video no carga */}
-                        <TouchableOpacity 
-                            style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: -10, marginBottom: 20, gap: 8 }}
-                            onPress={() => {
-                                if (typeof window !== 'undefined') {
-                                    window.open(`https://www.youtube.com/watch?v=${videoId}`, '_blank');
-                                } else {
-                                    Linking.openURL(`https://www.youtube.com/watch?v=${videoId}`);
-                                }
-                            }}
-                        >
-                            <Ionicons name="open-outline" size={16} color={colors.textSecondary} />
-                            <Text style={{ color: colors.textSecondary, fontSize: 18, textDecorationLine: 'underline' }}>
-                                ¿Problemas con el video? Ábrelo en YouTube
-                            </Text>
-                        </TouchableOpacity>
-                    </>
-                ) : (
-                    <View style={[styles.contentSection, { backgroundColor: colors.isDark ? '#1E3A8A' : '#EFF6FF', borderColor: colors.isDark ? '#1E40AF' : '#BFDBFE', alignItems: 'center', marginTop: 10 }]}>
-                        <Ionicons name="barbell" size={48} color={colors.isDark ? '#60A5FA' : '#2563EB'} style={{ marginBottom: 10 }} />
-                        <Text style={[styles.sectionTitle, { color: colors.isDark ? '#93C5FD' : '#1E40AF', textAlign: 'center' }]}>Ejercicio sin video</Text>
-                        <Text style={[styles.sectionText, { color: colors.isDark ? '#BFDBFE' : '#1E3A8A', textAlign: 'center', marginTop: 5 }]}>
-                            Sigue las instrucciones paso a paso que aparecen más abajo. El temporizador avanzará automáticamente.
-                        </Text>
-                    </View>
-                )}
-
-                {/* Info Principal */}
-                <View style={styles.heroSection}>
-                    <Text style={[styles.heroTitle, { color: colors.text }]}>{ejercicio.nombre}</Text>
-                    
-                    <View style={styles.badgesRow}>
-                        <View style={[styles.badge, { backgroundColor: colors.settingIconBg }]}>
-                            <Ionicons name="time" size={20} color={colors.isDark ? '#60A5FA' : '#2563EB'} />
-                            <Text style={[styles.badgeText, { color: colors.isDark ? '#60A5FA' : '#2563EB' }]}>{Math.floor(ejercicio.duracion / 60)} min</Text>
-                        </View>
-                        <View style={[styles.badge, { backgroundColor: colorIntensidad(ejercicio.dificultad, colors.isDark).fondo }]}>
-                            <Ionicons name="bar-chart" size={20} color={colorIntensidad(ejercicio.dificultad, colors.isDark).texto} />
-                            <Text style={[styles.badgeText, { color: colorIntensidad(ejercicio.dificultad, colors.isDark).texto }]}>{textoIntensidad(ejercicio.dificultad)}</Text>
-                        </View>
-                    </View>
-                </View>
-
-                {/* Métricas dinámicas reales */}
-                <View style={styles.metricsGrid}>
-                    <View style={[styles.metricCard, { backgroundColor: colors.card, borderColor: colors.cardBorder }]}>
-                        <Text style={[styles.metricValue, { color: colors.isDark ? '#60A5FA' : '#1E3A8A' }]}>
-                            {ejercicio.duracion >= 60 
-                                ? `${Math.floor(ejercicio.duracion / 60)}:${String(ejercicio.duracion % 60).padStart(2, '0')}`
-                                : `${ejercicio.duracion}s`}
-                        </Text>
-                        <Text style={[styles.metricLabel, { color: colors.textSecondary }]}>Duración</Text>
-                    </View>
-                    <View style={[styles.metricCard, { backgroundColor: colors.card, borderColor: colors.cardBorder }]}>
-                        <Text style={[styles.metricValue, { color: colors.isDark ? '#60A5FA' : '#1E3A8A' }]}>
-                            {Math.max(5, Math.floor(ejercicio.duracion / 60) * 4)}
-                        </Text>
-                        <Text style={[styles.metricLabel, { color: colors.textSecondary }]}>Cal. estimadas</Text>
-                    </View>
-                    <View style={[styles.metricCard, { backgroundColor: colors.card, borderColor: colors.cardBorder }]}>
-                        <Text style={[styles.metricValue, { color: colors.isDark ? '#34D399' : '#059669', fontSize: 18 }]}>
-                            {Math.floor(TIEMPO_MINIMO / 60) > 0 
-                                ? `${Math.floor(TIEMPO_MINIMO / 60)}:${String(TIEMPO_MINIMO % 60).padStart(2, '0')}`
-                                : `${TIEMPO_MINIMO}s`}
-                        </Text>
-                        <Text style={[styles.metricLabel, { color: colors.textSecondary }]}>Mín. requerido</Text>
-                    </View>
-                </View>
-
-                {/* Descripción */}
-                <View style={[styles.contentSection, { backgroundColor: colors.card, borderColor: colors.cardBorder }]}>
-                    <View style={styles.sectionHeader}>
-                        <Ionicons name="information-circle" size={28} color="#2563EB" />
-                        <Text style={[styles.sectionTitle, { color: colors.text }]}>¿De qué trata?</Text>
-                    </View>
-                    <Text style={[styles.sectionText, { color: colors.textSecondary }]}>
-                        {ejercicio.descripcion || 'Este ejercicio está cuidadosamente diseñado para cuidar tus articulaciones y mejorar tu calidad de vida diaria.'}
-                    </Text>
-                    {!!ejercicio.fuente && (
-                        <Text style={[styles.sectionText, { color: colors.textSecondary, fontStyle: 'italic', marginTop: 8 }]}>
-                            Fuente: {ejercicio.fuente}
-                        </Text>
-                    )}
-                </View>
-
-                {/* Paso a paso - Dinámico por tipo de ejercicio */}
-                <View style={[styles.contentSection, { backgroundColor: colors.card, borderColor: colors.cardBorder }]}>
-                    <View style={styles.sectionHeader}>
-                        <Ionicons name="list" size={28} color="#2563EB" />
-                        <Text style={[styles.sectionTitle, { color: colors.text, flex: 1 }]}>Instrucciones paso a paso</Text>
-                    </View>
-                    <TouchableOpacity
-                        style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, minHeight: 56, borderRadius: 14, borderWidth: 2, borderColor: '#2563EB', marginBottom: 14 }}
-                        onPress={escucharInstrucciones}
-                        accessibilityLabel={hablando ? 'Detener la lectura' : 'Escuchar las instrucciones'}
-                    >
-                        <Ionicons name={hablando ? 'volume-mute' : 'volume-high'} size={28} color="#2563EB" />
-                        <Text style={{ fontSize: 19, fontWeight: '800', color: '#2563EB' }}>
-                            {hablando ? 'Detener lectura' : 'Escuchar instrucciones'}
-                        </Text>
-                    </TouchableOpacity>
-                    
-                    <View style={styles.stepsContainer}>
-                        {pasos.map((paso, index) => (
-                            <View key={index} style={styles.stepItem}>
-                                <View style={[styles.stepNumberCircle, { backgroundColor: colors.settingIconBg }]}>
-                                    <Text style={[styles.stepNumberText, { color: colors.isDark ? '#60A5FA' : '#2563EB' }]}>{index + 1}</Text>
+                            {/* Precauciones */}
+                            <View style={styles.warningCard}>
+                                <View style={styles.warningHeader}>
+                                    <Ionicons name="warning" size={28} color={T.aviso.icono} />
+                                    <Text style={styles.warningTitle}>Precaución Importante</Text>
                                 </View>
-                                <Text style={[styles.stepText, { color: colors.textSecondary }]}>{paso}</Text>
+                                <Text style={styles.warningText}>
+                                    Si en algún momento sientes dolor agudo o mareos, detén el ejercicio inmediatamente. Siempre escucha a tu cuerpo.
+                                </Text>
                             </View>
-                        ))}
+                        </View>
+
+                        {/* Columna Derecha: Instrucciones paso a paso y botón completar */}
+                        <View style={esPantallaGrande ? styles.columnaDerechaPC : undefined}>
+                            <View style={[styles.contentSection, { backgroundColor: p.cardBg, borderColor: p.cardBorder }]}>
+                                <View style={styles.sectionHeader}>
+                                    <Ionicons name="list" size={28} color={colorAcento} />
+                                    <Text style={[styles.sectionTitle, { color: p.textoPrincipal, flex: 1 }]}>Instrucciones paso a paso</Text>
+                                </View>
+                                <TouchableOpacity
+                                    style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, minHeight: 56, borderRadius: 14, borderWidth: 2, borderColor: colorAcento, backgroundColor: p.pillBg, marginBottom: 14 }}
+                                    onPress={escucharInstrucciones}
+                                    accessibilityLabel={hablando ? 'Detener la lectura' : 'Escuchar las instrucciones'}
+                                >
+                                    <Ionicons name={hablando ? 'volume-mute' : 'volume-high'} size={28} color={colorAcento} />
+                                    <Text style={{ fontSize: 19, fontWeight: '800', color: colorAcento }}>
+                                        {hablando ? 'Detener lectura' : 'Escuchar instrucciones'}
+                                    </Text>
+                                </TouchableOpacity>
+                                
+                                <View style={styles.stepsContainer}>
+                                    {pasos.map((paso, index) => (
+                                        <View key={index} style={styles.stepItem}>
+                                            <View style={[styles.stepNumberCircle, { backgroundColor: p.pillBg }]}>
+                                                <Text style={[styles.stepNumberText, { color: colorAcento }]}>{index + 1}</Text>
+                                            </View>
+                                            <Text style={[styles.stepText, { color: p.textoSecundario }]}>{paso}</Text>
+                                        </View>
+                                    ))}
+                                </View>
+                            </View>
+
+                            {seguridadAceptada && !detenido && (
+                                <>
+                                    <TouchableOpacity 
+                                        style={[
+                                            styles.mainButton, 
+                                            completado && styles.mainButtonSuccess,
+                                            (!completado && segundosVistos < TIEMPO_MINIMO) && { opacity: 0.85 }
+                                        ]}
+                                        onPress={() => {
+                                            if (completado) {
+                                                if (routineData) irAlSiguiente();
+                                                else if (router.canGoBack()) router.back();
+                                                else router.replace('/(tabs)/ejercicios');
+                                            } else {
+                                                handleCompletar(false);
+                                            }
+                                        }}
+                                        activeOpacity={0.8}
+                                    >
+                                        <LinearGradient
+                                            colors={completado ? ['#059669', '#10B981'] : (segundosVistos < TIEMPO_MINIMO ? ['#475569', '#64748B'] : [T.primario, '#1D4ED8'])}
+                                            style={styles.buttonGradient}
+                                        >
+                                            <Ionicons 
+                                                name={completado ? "checkmark-circle" : (segundosVistos < TIEMPO_MINIMO ? "time-outline" : (routineData ? "arrow-forward-circle" : "checkmark-done-circle"))} 
+                                                size={28} 
+                                                color="#FFFFFF" 
+                                            />
+                                            <Text style={styles.mainButtonText}>
+                                                {completado
+                                                    ? (routineData && currentIndex < routineData.exercises.length - 1 ? 'Siguiente ejercicio' : 'Ejercicio completado')
+                                                    : segundosVistos < TIEMPO_MINIMO 
+                                                        ? `Tiempo restante (${TIEMPO_MINIMO - segundosVistos}s)`
+                                                        : (routineData ? 'Siguiente ejercicio' : 'Marcar como completado')
+                                                }
+                                            </Text>
+                                        </LinearGradient>
+                                    </TouchableOpacity>
+
+                                    {!completado && segundosVistos < TIEMPO_MINIMO && (
+                                        <TouchableOpacity 
+                                            style={{ marginTop: 15, alignItems: 'center', marginBottom: 20 }}
+                                            onPress={() => handleCompletar(true)}
+                                        >
+                                            <Text style={{ color: T.textoSobreFondoSuave, fontSize: 18, textDecorationLine: 'underline', fontWeight: '600' }}>
+                                                Ya terminé (Saltar temporizador)
+                                            </Text>
+                                        </TouchableOpacity>
+                                    )}
+                                </>
+                            )}
+                        </View>
                     </View>
-                </View>
-
-                {/* Precauciones (Alerta amigable) */}
-                <View style={[styles.warningCard, colors.isDark && { backgroundColor: '#451a03', borderColor: '#92400e' }]}>
-                    <View style={styles.warningHeader}>
-                        <Ionicons name="warning" size={28} color="#D97706" />
-                        <Text style={[styles.warningTitle, colors.isDark && { color: '#fbbf24' }]}>Precaución Importante</Text>
-                    </View>
-                    <Text style={[styles.warningText, colors.isDark && { color: '#fcd34d' }]}>
-                        Si en algún momento sientes dolor agudo o mareos, detén el ejercicio inmediatamente. Siempre escucha a tu cuerpo.
-                    </Text>
-                </View>
-
-                {seguridadAceptada && !detenido && (
-                <>
-                <TouchableOpacity 
-                    style={[
-                        styles.mainButton, 
-                        completado && styles.mainButtonSuccess,
-                        (!completado && segundosVistos < TIEMPO_MINIMO) && { opacity: 0.7 }
-                    ]}
-                    onPress={() => {
-                        if (completado) {
-                            if (routineData) irAlSiguiente();
-                            else if (router.canGoBack()) router.back();
-                            else router.replace('/(tabs)/ejercicios');
-                        } else {
-                            handleCompletar(false);
-                        }
-                    }}
-                    activeOpacity={0.8}
-                >
-                    <LinearGradient
-                        colors={completado ? ['#059669', '#10B981'] : (segundosVistos < TIEMPO_MINIMO ? ['#64748B', '#94A3B8'] : [colors.gradientStart, colors.gradientEnd])}
-                        style={styles.buttonGradient}
-                    >
-                        <Ionicons 
-                            name={completado ? "checkmark-circle" : (segundosVistos < TIEMPO_MINIMO ? "time-outline" : (routineData ? "arrow-forward-circle" : "checkmark-done-circle"))} 
-                            size={28} 
-                            color="#FFFFFF" 
-                        />
-                        <Text style={styles.mainButtonText}>
-                            {completado
-                                ? (routineData && currentIndex < routineData.exercises.length - 1 ? 'Siguiente ejercicio' : 'Ejercicio completado')
-                                : segundosVistos < TIEMPO_MINIMO 
-                                    ? `Tiempo restante (${TIEMPO_MINIMO - segundosVistos}s)`
-                                    : (routineData ? 'Siguiente ejercicio' : 'Marcar como completado')
-                            }
-                        </Text>
-                    </LinearGradient>
-                </TouchableOpacity>
-
-                {/* Botón para terminar antes */}
-                {!completado && segundosVistos < TIEMPO_MINIMO && (
-                    <TouchableOpacity 
-                        style={{ marginTop: 15, alignItems: 'center', marginBottom: 20 }}
-                        onPress={() => handleCompletar(true)}
-                    >
-                        <Text style={{ color: colors.textSecondary, fontSize: 18, textDecorationLine: 'underline', fontWeight: '600' }}>
-                            Ya terminé (Saltar temporizador)
-                        </Text>
-                    </TouchableOpacity>
-                )}
-                </>
-                )}
                 </View>
             </ScrollView>
 
             {/* Botón de paro: siempre visible mientras el ejercicio está en curso */}
             {seguridadAceptada && !detenido && !completado && (
-                <View style={[styles.barraDetener, { backgroundColor: colors.bg, borderTopColor: colors.cardBorder }]}>
+                <View style={styles.barraDetener}>
                     {pausado && (
-                        <Text style={[styles.textoPausa, { color: colors.text }]} accessibilityLiveRegion="polite">
+                        <Text style={styles.textoPausa} accessibilityLiveRegion="polite">
                             En pausa. Descansa y toca «Continuar» cuando estés listo.
                         </Text>
                     )}
-                    <View style={styles.filaBotonesControl}>
+                    <View style={[styles.filaBotonesControl, { maxWidth: anchoContenedor }]}>
                         <TouchableOpacity
                             style={[styles.botonPausa, pausado && styles.botonContinuar]}
                             onPress={alternarPausa}
@@ -648,12 +642,12 @@ export default function DetalleEjercicioScreen() {
             {/* Modal de señales de alarma al detener */}
             <Modal visible={alarmaVisible} transparent animationType="fade">
                 <View style={styles.celebrationOverlay}>
-                    <View style={[styles.celebrationCard, { backgroundColor: colors.card, padding: 24 }]}>
+                    <View style={[styles.celebrationCard, { backgroundColor: p.modalBg, borderColor: p.cardBorder, borderWidth: 1, padding: 24 }]}>
                         <Ionicons name="alert-circle" size={56} color="#DC2626" style={{ alignSelf: 'center' }} />
-                        <Text style={[styles.celebrationTitle, { color: colors.text }]}>¿Cómo te sientes?</Text>
-                        <Text style={[styles.sectionText, { color: colors.textSecondary, marginBottom: 8 }]}>¿Tienes alguno de estos síntomas?</Text>
+                        <Text style={[styles.celebrationTitle, { color: p.textoPrincipal }]}>¿Cómo te sientes?</Text>
+                        <Text style={[styles.sectionText, { color: p.textoSecundario, marginBottom: 8 }]}>¿Tienes alguno de estos síntomas?</Text>
                         {SENALES_ALARMA.map(senal => (
-                            <Text key={senal} style={[styles.sectionText, { color: colors.text }]}>•  {senal}</Text>
+                            <Text key={senal} style={[styles.sectionText, { color: p.textoPrincipal }]}>•  {senal}</Text>
                         ))}
                         <TouchableOpacity
                             style={[styles.botonDetener, { marginTop: 18 }]}
@@ -674,16 +668,16 @@ export default function DetalleEjercicioScreen() {
             {/* Modal de esfuerzo percibido + enfriamiento al completar */}
             <Modal visible={esfuerzoVisible} transparent animationType="fade">
                 <View style={styles.celebrationOverlay}>
-                    <View style={[styles.celebrationCard, { backgroundColor: colors.card, padding: 24 }]}>
-                        <Text style={[styles.celebrationTitle, { color: colors.text }]}>¿Qué tan pesado fue?</Text>
-                        <Text style={[styles.sectionText, { color: colors.textSecondary, textAlign: 'center', marginBottom: 12 }]}>
+                    <View style={[styles.celebrationCard, { backgroundColor: p.modalBg, borderColor: p.cardBorder, borderWidth: 1, padding: 24 }]}>
+                        <Text style={[styles.celebrationTitle, { color: p.textoPrincipal }]}>¿Qué tan pesado fue?</Text>
+                        <Text style={[styles.sectionText, { color: p.textoSecundario, textAlign: 'center', marginBottom: 12 }]}>
                             0 es nada de esfuerzo y 10 es el máximo que puedes dar.
                         </Text>
                         <View style={styles.gridEsfuerzo}>
                             {ESCALA_ESFUERZO.map(e => (
                                 <TouchableOpacity
                                     key={e.valor}
-                                    style={[styles.botonEsfuerzo, { borderColor: colors.cardBorder, backgroundColor: e.valor >= 7 ? '#FEE2E2' : e.valor >= 5 ? '#FEF3C7' : '#DCFCE7' }]}
+                                    style={[styles.botonEsfuerzo, { borderColor: p.boxBorder, backgroundColor: e.valor >= 7 ? '#FEE2E2' : e.valor >= 5 ? '#FEF3C7' : '#DCFCE7' }]}
                                     onPress={() => guardarEsfuerzo(e.valor)}
                                 >
                                     <Text style={styles.botonEsfuerzoNumero}>{e.valor}</Text>
@@ -691,7 +685,7 @@ export default function DetalleEjercicioScreen() {
                                 </TouchableOpacity>
                             ))}
                         </View>
-                        <Text style={[styles.sectionText, { color: colors.text, marginTop: 14, fontWeight: '700' }]}>
+                        <Text style={[styles.sectionText, { color: p.textoPrincipal, marginTop: 14, fontWeight: '700' }]}>
                             Enfriamiento: camina despacio 2 a 3 minutos y respira profundo antes de sentarte.
                         </Text>
                     </View>
@@ -731,14 +725,14 @@ export default function DetalleEjercicioScreen() {
                 </SafeAreaView>
             </Modal>
 
-            {/* Modal de Celebración - NUEVO */}
+            {/* Modal de Celebración */}
             <Modal
                 visible={celebrationVisible}
                 transparent={true}
                 animationType="fade"
             >
                 <View style={styles.celebrationOverlay}>
-                    <View style={[styles.celebrationCard, { backgroundColor: colors.card }]}>
+                    <View style={[styles.celebrationCard, { backgroundColor: p.modalBg, borderColor: p.cardBorder, borderWidth: 1 }]}>
                         <LinearGradient
                             colors={['#059669', '#10B981']}
                             style={styles.celebrationHeader}
@@ -747,19 +741,19 @@ export default function DetalleEjercicioScreen() {
                         </LinearGradient>
                         
                         <View style={styles.celebrationContent}>
-                            <Text style={[styles.celebrationTitle, { color: colors.text }]}>¡Excelente Trabajo!</Text>
-                            <Text style={[styles.celebrationSubtitle, { color: colors.textSecondary }]}>
+                            <Text style={[styles.celebrationTitle, { color: p.textoPrincipal }]}>¡Excelente Trabajo!</Text>
+                            <Text style={[styles.celebrationSubtitle, { color: p.textoSecundario }]}>
                                 Has completado: {ejercicio.nombre}
                             </Text>
                             
                             <View style={styles.statsRow}>
                                 <View style={styles.miniStat}>
                                     <Text style={styles.miniStatValue}>+{Math.round(segundosVistos / 60)}</Text>
-                                    <Text style={styles.miniStatLabel}>Min</Text>
+                                    <Text style={[styles.miniStatLabel, { color: p.textoSecundario }]}>Min</Text>
                                 </View>
                                 <View style={styles.miniStat}>
                                     <Text style={styles.miniStatValue}>+{caloriasPorSegundos(segundosVistos)}</Text>
-                                    <Text style={styles.miniStatLabel}>Kcal</Text>
+                                    <Text style={[styles.miniStatLabel, { color: p.textoSecundario }]}>Kcal</Text>
                                 </View>
                             </View>
 
@@ -791,17 +785,20 @@ const styles = StyleSheet.create({
     avisoSaludAmarillo: { backgroundColor: '#FEF9C3', borderColor: '#CA8A04' },
     avisoSaludTitulo: { fontSize: 20, fontWeight: '800', marginBottom: 4 },
     avisoSaludTexto: { fontSize: 18, fontWeight: '600', lineHeight: 26 },
-    filaBotonesControl: { flexDirection: 'row', gap: 12 },
+    filaBotonesControl: { flexDirection: 'row', gap: 12, width: '100%', alignSelf: 'center' },
     botonPausa: {
         flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10,
-        minHeight: 64, borderRadius: 18, backgroundColor: '#1D4ED8',
+        minHeight: 64, borderRadius: 18, backgroundColor: T.primario,
+        ...Platform.select({ web: { cursor: 'pointer' } as any }),
     },
     botonContinuar: { backgroundColor: '#047857' },
-    textoPausa: { fontSize: 19, fontWeight: '700', textAlign: 'center', marginBottom: 10 },
+    textoPausa: { fontSize: 19, fontWeight: '700', color: '#FFFFFF', textAlign: 'center', marginBottom: 10 },
     barraDetener: {
         paddingHorizontal: 20,
         paddingVertical: 12,
+        backgroundColor: T.fondo,
         borderTopWidth: 1,
+        borderTopColor: 'rgba(255,255,255,0.12)',
     },
     botonDetener: {
         flexDirection: 'row',
@@ -812,13 +809,24 @@ const styles = StyleSheet.create({
         borderRadius: 16,
         minHeight: 64,
         width: '100%',
-        maxWidth: 600,
         alignSelf: 'center',
+        ...Platform.select({ web: { cursor: 'pointer' } as any }),
     },
     botonDetenerTexto: {
         color: '#FFFFFF',
         fontSize: 22,
         fontWeight: '800',
+    },
+    botonCalente: {
+        backgroundColor: T.primario,
+        borderRadius: 16,
+        minHeight: 60,
+        justifyContent: 'center',
+        alignItems: 'center',
+        marginTop: 18,
+        ...Platform.select({
+            web: { cursor: 'pointer', boxShadow: '0 6px 20px rgba(37,99,235,0.35)' } as any,
+        }),
     },
     gridEsfuerzo: {
         flexDirection: 'row',
@@ -848,38 +856,53 @@ const styles = StyleSheet.create({
     },
     safeArea: {
         flex: 1,
-        backgroundColor: '#F8FAFC',
+        backgroundColor: T.fondo,
+        ...Platform.select({
+            web: {
+                backgroundImage: `linear-gradient(180deg, ${T.fondoClaro} 0%, ${T.fondo} 55%)`,
+            } as any,
+        }),
     },
     topHeader: {
+        paddingHorizontal: 20,
+        paddingVertical: 14,
+        backgroundColor: 'transparent',
+        borderBottomWidth: 1,
+        borderBottomColor: 'rgba(255,255,255,0.12)',
+    },
+    headerInner: {
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
-        paddingHorizontal: 20,
-        paddingVertical: 16,
-        backgroundColor: '#F8FAFC',
+        width: '100%',
+        alignSelf: 'center',
     },
     backButton: {
-        width: 44,
-        height: 44,
+        width: 48,
+        height: 48,
+        borderRadius: 24,
         justifyContent: 'center',
-        alignItems: 'flex-start',
+        alignItems: 'center',
+        backgroundColor: 'rgba(255,255,255,0.12)',
+        ...Platform.select({ web: { cursor: 'pointer' } as any }),
     },
     topHeaderTitle: {
-        fontSize: 20,
+        fontSize: 22,
         fontWeight: '800',
-        color: '#1E293B',
+        color: '#FFFFFF',
         flex: 1,
         textAlign: 'center',
+        marginHorizontal: 10,
     },
     container: {
         flex: 1,
     },
     scrollContent: {
+        paddingTop: 14,
         paddingBottom: 40,
     },
     webContainer: {
         width: '100%',
-        maxWidth: 600,
         alignSelf: 'center',
     },
     videoCard: {
@@ -887,38 +910,45 @@ const styles = StyleSheet.create({
         borderRadius: 24,
         overflow: 'hidden',
         backgroundColor: '#000000',
+        borderWidth: 1,
+        borderColor: 'rgba(255,255,255,0.15)',
         ...Platform.select({
             ios: {
                 shadowColor: '#000',
                 shadowOffset: { width: 0, height: 8 },
-                shadowOpacity: 0.15,
+                shadowOpacity: 0.25,
                 shadowRadius: 16,
             },
             android: {
                 elevation: 8,
             },
             web: {
-                boxShadow: '0 8px 16px rgba(0, 0, 0, 0.15)',
+                boxShadow: '0 12px 32px rgba(0, 0, 0, 0.45)',
             }
         }),
-        marginBottom: 24,
+        marginBottom: 18,
+    },
+    videoCardTheater: {
+        borderRadius: 20,
     },
     videoContainer: {
         width: '100%',
         aspectRatio: 16 / 9,
         position: 'relative',
     },
-    video: {
+    videoContainerTheater: {
+        maxHeight: 620,
+    },
+    columnasPC: {
+        flexDirection: 'row',
+        alignItems: 'flex-start',
+        gap: 8,
+    },
+    columnaIzquierdaPC: {
         flex: 1,
     },
-    fullscreenBtn: {
-        position: 'absolute',
-        top: 12,
-        right: 12,
-        zIndex: 10,
-        backgroundColor: 'rgba(0,0,0,0.5)',
-        padding: 8,
-        borderRadius: 12,
+    columnaDerechaPC: {
+        flex: 1,
     },
     loadingOverlay: {
         ...StyleSheet.absoluteFillObject,
@@ -934,24 +964,27 @@ const styles = StyleSheet.create({
         fontWeight: '600',
     },
     heroSection: {
-        paddingHorizontal: 24,
-        marginBottom: 24,
+        paddingHorizontal: 20,
+        marginBottom: 20,
     },
     heroTitle: {
-        fontSize: 32,
+        fontSize: 30,
         fontWeight: '900',
-        color: '#1E293B',
-        marginBottom: 16,
-        lineHeight: 38,
+        color: '#FFFFFF',
+        marginBottom: 14,
+        lineHeight: 36,
     },
     badgesRow: {
         flexDirection: 'row',
+        flexWrap: 'wrap',
         gap: 12,
     },
     badge: {
         flexDirection: 'row',
         alignItems: 'center',
-        backgroundColor: '#EFF6FF',
+        backgroundColor: 'rgba(96,165,250,0.18)',
+        borderWidth: 1,
+        borderColor: 'rgba(96,165,250,0.35)',
         paddingHorizontal: 16,
         paddingVertical: 10,
         borderRadius: 16,
@@ -960,85 +993,50 @@ const styles = StyleSheet.create({
     badgeText: {
         fontSize: 18,
         fontWeight: '700',
-        color: '#2563EB',
+        color: T.acento,
     },
     metricsGrid: {
         flexDirection: 'row',
         paddingHorizontal: 20,
-        gap: 16,
-        marginBottom: 24,
+        gap: 12,
+        marginBottom: 20,
     },
     metricCard: {
         flex: 1,
-        backgroundColor: '#FFFFFF',
-        padding: 20,
-        borderRadius: 20,
+        padding: 18,
+        borderRadius: T.radio,
         alignItems: 'center',
-        ...Platform.select({
-            ios: {
-                shadowColor: '#000',
-                shadowOffset: { width: 0, height: 4 },
-                shadowOpacity: 0.05,
-                shadowRadius: 12,
-            },
-            android: {
-                elevation: 3,
-            },
-            web: {
-                boxShadow: '0 4px 12px rgba(0, 0, 0, 0.05)',
-            }
-        }),
         borderWidth: 1,
-        borderColor: '#E2E8F0',
     },
     metricValue: {
-        fontSize: 32,
+        fontSize: 30,
         fontWeight: '900',
-        color: '#1E3A8A',
         marginBottom: 4,
     },
     metricLabel: {
-        fontSize: 18,
-        color: '#64748B',
+        fontSize: 17,
         fontWeight: '600',
+        textAlign: 'center',
     },
     contentSection: {
-        backgroundColor: '#FFFFFF',
         marginHorizontal: 20,
-        padding: 24,
-        borderRadius: 24,
-        marginBottom: 20,
-        ...Platform.select({
-            ios: {
-                shadowColor: '#000',
-                shadowOffset: { width: 0, height: 4 },
-                shadowOpacity: 0.05,
-                shadowRadius: 12,
-            },
-            android: {
-                elevation: 3,
-            },
-            web: {
-                boxShadow: '0 4px 12px rgba(0, 0, 0, 0.05)',
-            }
-        }),
+        padding: 22,
+        borderRadius: T.radio,
+        marginBottom: 16,
         borderWidth: 1,
-        borderColor: '#E2E8F0',
     },
     sectionHeader: {
         flexDirection: 'row',
         alignItems: 'center',
-        marginBottom: 16,
+        marginBottom: 14,
         gap: 10,
     },
     sectionTitle: {
         fontSize: 22,
         fontWeight: '800',
-        color: '#1E293B',
     },
     sectionText: {
         fontSize: 18,
-        color: '#475569',
         lineHeight: 28,
         fontWeight: '400',
     },
@@ -1047,72 +1045,69 @@ const styles = StyleSheet.create({
     },
     stepItem: {
         flexDirection: 'row',
-        marginBottom: 20,
+        marginBottom: 18,
     },
     stepNumberCircle: {
         width: 36,
         height: 36,
         borderRadius: 18,
-        backgroundColor: '#EFF6FF',
         justifyContent: 'center',
         alignItems: 'center',
-        marginRight: 16,
+        marginRight: 14,
         marginTop: 2,
     },
     stepNumberText: {
         fontSize: 18,
         fontWeight: '800',
-        color: '#2563EB',
     },
     stepText: {
         flex: 1,
         fontSize: 18,
-        color: '#475569',
         lineHeight: 28,
     },
     warningCard: {
-        backgroundColor: '#FFFBEB',
+        backgroundColor: T.aviso.fondo,
         marginHorizontal: 20,
-        padding: 24,
-        borderRadius: 24,
-        marginBottom: 24,
-        borderWidth: 2,
-        borderColor: '#FEF3C7',
+        padding: 20,
+        borderRadius: T.radio,
+        marginBottom: 22,
+        borderWidth: 1.5,
+        borderColor: T.aviso.borde,
     },
     warningHeader: {
         flexDirection: 'row',
         alignItems: 'center',
-        marginBottom: 12,
+        marginBottom: 10,
         gap: 10,
     },
     warningTitle: {
         fontSize: 20,
         fontWeight: '800',
-        color: '#B45309',
+        color: T.aviso.texto,
     },
     warningText: {
         fontSize: 18,
-        color: '#92400E',
+        color: T.aviso.texto,
         lineHeight: 26,
-        fontWeight: '500',
+        fontWeight: '600',
     },
     celebrationOverlay: {
         flex: 1,
-        backgroundColor: 'rgba(0,0,0,0.7)',
+        backgroundColor: 'rgba(0,0,0,0.75)',
         justifyContent: 'center',
         alignItems: 'center',
         padding: 24,
     },
     celebrationCard: {
         width: '100%',
-        maxWidth: 400,
-        borderRadius: 32,
+        maxWidth: 420,
+        borderRadius: 28,
         overflow: 'hidden',
         alignItems: 'center',
         elevation: 10,
         shadowColor: '#000',
         shadowOffset: { width: 0, height: 10 },
-        shadowOpacity: 0.3,
+        shadowOpacity: 0.35,
         shadowRadius: 20,
     },
     celebrationHeader: {
@@ -1147,11 +1142,10 @@ const styles = StyleSheet.create({
     miniStatValue: {
         fontSize: 24,
         fontWeight: '900',
-        color: '#059669',
+        color: '#10B981',
     },
     miniStatLabel: {
         fontSize: 18,
-        color: '#64748B',
         fontWeight: '700',
     },
     continueButton: {
@@ -1172,21 +1166,22 @@ const styles = StyleSheet.create({
     },
     mainButton: {
         marginHorizontal: 20,
-        borderRadius: 24,
+        borderRadius: T.radio,
         overflow: 'hidden',
         ...Platform.select({
             ios: {
                 shadowColor: '#2563EB',
                 shadowOffset: { width: 0, height: 8 },
-                shadowOpacity: 0.2,
+                shadowOpacity: 0.25,
                 shadowRadius: 16,
             },
             android: {
                 elevation: 6,
             },
             web: {
-                boxShadow: '0 8px 16px rgba(37, 99, 235, 0.2)',
-            }
+                boxShadow: '0 6px 20px rgba(37, 99, 235, 0.35)',
+                cursor: 'pointer',
+            } as any
         }),
     },
     mainButtonSuccess: {
