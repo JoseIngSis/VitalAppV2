@@ -19,6 +19,8 @@ import { usePaletaVital } from '../hooks/usePaletaVital';
 import { API_URL } from '../constants/config';
 import { fetchSeguro } from '../utils/api';
 import { metaDiasSemana, META_DIAS_POR_DEFECTO } from '../utils/metas';
+import { avisar } from '../utils/dialogos';
+import { descargarReportePdf, type ResumenPeriodoReporte, type SesionReporte } from '../utils/reportePdf';
 import Svg, { Circle, Text as SvgText } from 'react-native-svg';
 
 function DonutChart({ size = 116, strokeWidth = 11, percentage = 0, color = '#2563EB', label = '', value = '', oscuro = false }: {
@@ -60,6 +62,12 @@ export default function EstadisticasScreen() {
 
     const [cargando, setCargando] = useState(true);
     const [periodoSeleccionado, setPeriodoSeleccionado] = useState('semana');
+    const [descargandoPdf, setDescargandoPdf] = useState(false);
+    const [nombreUsuario, setNombreUsuario] = useState('Usuario');
+    const [datosCrudosProgreso, setDatosCrudosProgreso] = useState<{
+        sesiones: SesionReporte[];
+        periodos?: { dia: ResumenPeriodoReporte; semana: ResumenPeriodoReporte; mes: ResumenPeriodoReporte };
+    }>({ sesiones: [] });
     const [estadisticas, setEstadisticas] = useState({
         totalEjercicios: 0,
         completados: 0,
@@ -99,6 +107,8 @@ export default function EstadisticasScreen() {
             let detenidas = 0;
 
             try {
+                const nombreGuardado = await AsyncStorage.getItem('userName');
+                if (nombreGuardado) setNombreUsuario(nombreGuardado);
                 const res = await fetchSeguro(`${API_URL}/progreso`);
                 const data = await res.json();
                 if (data.success) {
@@ -109,6 +119,10 @@ export default function EstadisticasScreen() {
                     esfuerzoPromedio = data.totales.esfuerzo_promedio;
                     detenidas = data.totales.detenidas;
                     progresoSemanal = data.semana;
+                    setDatosCrudosProgreso({
+                        sesiones: Array.isArray(data.sesiones) ? data.sesiones : [],
+                        periodos: data.periodos,
+                    });
                 }
             } catch (error) {
                 console.log('Sin conexión: no se pudo leer el progreso de la BD:', error);
@@ -165,6 +179,34 @@ export default function EstadisticasScreen() {
         : 0;
     const diasSemana = ['D', 'L', 'M', 'M', 'J', 'V', 'S'];
     const maxProgreso = Math.max(...estadisticas.progresoSemanal, 1);
+
+    const descargarPdfProgreso = async () => {
+        setDescargandoPdf(true);
+        try {
+            await descargarReportePdf({
+                tituloReporte: 'VitalApp · Mi Progreso',
+                subtituloReporte: 'Resumen visual de actividad física',
+                nombreArchivo: `progreso-vitalapp-${nombreUsuario}`,
+                adultoNombre: nombreUsuario,
+                racha: estadisticas.racha,
+                semana: estadisticas.progresoSemanal,
+                totales: {
+                    completadas: estadisticas.completados,
+                    detenidas: estadisticas.detenidas,
+                    minutos: estadisticas.minutos,
+                    calorias: estadisticas.calorias,
+                    esfuerzo_promedio: estadisticas.esfuerzoPromedio,
+                },
+                sesiones: datosCrudosProgreso.sesiones,
+                periodos: datosCrudosProgreso.periodos,
+                periodoActivo: periodoSeleccionado === 'mes' ? 'mes' : 'semana',
+            });
+        } catch (error: any) {
+            avisar('No se pudo generar el PDF', error?.message || 'Inténtalo de nuevo.');
+        } finally {
+            setDescargandoPdf(false);
+        }
+    };
 
     if (cargando) {
         return (
@@ -441,6 +483,33 @@ export default function EstadisticasScreen() {
                             );
                         })}
                     </View>
+                </View>
+
+                <View style={{ alignItems: 'flex-end', marginBottom: 14 }}>
+                    <TouchableOpacity
+                        onPress={descargarPdfProgreso}
+                        disabled={descargandoPdf}
+                        activeOpacity={0.85}
+                        style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            gap: 8,
+                            paddingHorizontal: 16,
+                            paddingVertical: 10,
+                            borderRadius: 12,
+                            backgroundColor: '#FFFFFF',
+                            opacity: descargandoPdf ? 0.65 : 1,
+                        }}
+                    >
+                        {descargandoPdf ? (
+                            <ActivityIndicator size="small" color={T.primario} />
+                        ) : (
+                            <Ionicons name="download-outline" size={20} color={T.primario} />
+                        )}
+                        <Text style={{ color: T.primario, fontWeight: '800' }}>
+                            {descargandoPdf ? 'Preparando PDF…' : 'Descargar reporte PDF'}
+                        </Text>
+                    </TouchableOpacity>
                 </View>
 
                 <View style={{ marginBottom: 18 }}>

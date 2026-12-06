@@ -12,6 +12,7 @@ import { avisar, confirmar } from '../utils/dialogos';
 import { PantallaCompleta, Columna, Rejilla } from '../components/hero';
 import { T } from '../constants/tema';
 import { usePaletaVital } from '../hooks/usePaletaVital';
+import { descargarReportePdf, imprimirReporte, type DatosReportePdf } from '../utils/reportePdf';
 
 interface Vinculo {
     id_vinculo: number;
@@ -113,6 +114,97 @@ export default function MisDatosScreen() {
             }
         } catch (e: any) {
             avisar('Error de conexión', e.message);
+        } finally {
+            setOcupado(false);
+        }
+    };
+
+    const obtenerDatosParaReporte = async (): Promise<DatosReportePdf | null> => {
+        const [resDatos, resProg] = await Promise.all([
+            fetchSeguro(`${API_URL}/mis-datos`),
+            fetchSeguro(`${API_URL}/progreso`).catch(() => null),
+        ]);
+        const data = await resDatos.json();
+        if (!data.success) {
+            avisar('No se pudo obtener tus datos', data.message);
+            return null;
+        }
+        const prog = resProg ? await resProg.json().catch(() => ({ success: false })) : { success: false };
+        const perfil = data.datos?.perfil || {};
+        const sesiones = (prog.success && Array.isArray(prog.sesiones) ? prog.sesiones : data.datos?.sesiones || []).map((s: any) => ({
+            ejercicio: s.ejercicio || s.nombre_ejercicio || 'Ejercicio',
+            fecha_hora_inicio: s.fecha_hora_inicio,
+            duracion_segundos: s.duracion_segundos ?? null,
+            calorias_quemadas: s.calorias_quemadas ?? null,
+            nivel_esfuerzo: s.nivel_esfuerzo ?? null,
+            completado: s.completado,
+            comentarios: s.comentarios ?? null,
+        }));
+        const edad = perfil.fecha_nacimiento
+            ? Math.max(0, Math.floor((Date.now() - new Date(perfil.fecha_nacimiento).getTime()) / (365.25 * 86400000)))
+            : null;
+
+        return {
+            tituloReporte: 'VitalApp · Mis Datos y Progreso',
+            subtituloReporte: 'Resumen personal de salud, actividad física y gráficas de avance',
+            nombreArchivo: `mis-datos-vitalapp-${perfil.nombre || 'usuario'}`,
+            adultoNombre: perfil.nombre || 'Usuario',
+            edad,
+            nivelFuncional: perfil.nivel_funcional ?? nivel,
+            racha: prog.success ? Number(prog.racha || 0) : 0,
+            ultimaAlarma: prog.success ? prog.ultima_alarma : null,
+            semana: prog.success && Array.isArray(prog.semana) ? prog.semana : [0, 0, 0, 0, 0, 0, 0],
+            totales: prog.success && prog.totales
+                ? prog.totales
+                : {
+                    sesiones: sesiones.length,
+                    completadas: sesiones.filter((s: any) => s.completado).length,
+                    detenidas: sesiones.filter((s: any) => !s.completado).length,
+                    minutos: Math.round(sesiones.reduce((acc: number, s: any) => acc + (s.completado ? (Number(s.duracion_segundos) || 0) : 0), 0) / 60),
+                    calorias: 0,
+                    esfuerzo_promedio: null,
+                },
+            sesiones,
+            periodos: prog.success ? prog.periodos : undefined,
+            periodoActivo: 'semana',
+            datosPersonales: {
+                email: perfil.email,
+                fechaNacimiento: perfil.fecha_nacimiento,
+                peso: perfil.peso,
+                altura: perfil.altura,
+                genero: perfil.genero,
+                telefono: perfil.telefono,
+                nivelActividad: perfil.nivel_actividad,
+                condicionesMedicas: perfil.condiciones_medicas,
+                restricciones: perfil.restricciones,
+                cuidadores: data.datos?.cuidadores || [],
+                recordatorios: (data.datos?.recordatorios || []).map((r: any) => ({
+                    ...r,
+                    dias: typeof r.dias === 'string' ? r.dias.split(',') : r.dias || [],
+                })),
+            },
+        };
+    };
+
+    const descargarDatosPdf = async () => {
+        setOcupado(true);
+        try {
+            const reporte = await obtenerDatosParaReporte();
+            if (reporte) await descargarReportePdf(reporte);
+        } catch (error: any) {
+            avisar('No se pudo generar el PDF', error?.message || 'Inténtalo de nuevo.');
+        } finally {
+            setOcupado(false);
+        }
+    };
+
+    const imprimirDatosPdf = async () => {
+        setOcupado(true);
+        try {
+            const reporte = await obtenerDatosParaReporte();
+            if (reporte) await imprimirReporte(reporte);
+        } catch (error: any) {
+            avisar('No se pudo imprimir', error?.message || 'Inténtalo de nuevo.');
         } finally {
             setOcupado(false);
         }
@@ -284,6 +376,10 @@ export default function MisDatosScreen() {
                     Puedes corregir tus datos en tu perfil, obtener una copia completa de tu información o retirar tu consentimiento.
                 </Text>
                 <Boton texto="Descargar mis datos" icono="download" onPress={descargarDatos} />
+                <View style={{ height: 12 }} />
+                <Boton texto="Descargar reporte PDF" icono="document-text" color="#DC2626" onPress={descargarDatosPdf} />
+                <View style={{ height: 12 }} />
+                <Boton texto="Imprimir reporte" icono="print" onPress={imprimirDatosPdf} />
                 <View style={{ height: 12 }} />
                 <Boton texto="Retirar mi consentimiento" icono="shield-outline" color="#B45309" onPress={retirarConsentimiento} />
             </View>
