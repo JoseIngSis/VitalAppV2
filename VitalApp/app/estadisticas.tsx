@@ -15,14 +15,14 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import MenuInferior from '../components/MenuInferior';
 import { PantallaCompleta, Columna, Rejilla } from '../components/hero';
 import { T } from '../constants/tema';
+import { usePaletaVital } from '../hooks/usePaletaVital';
 import { API_URL } from '../constants/config';
 import { fetchSeguro } from '../utils/api';
 import { metaDiasSemana, META_DIAS_POR_DEFECTO } from '../utils/metas';
 import Svg, { Circle, Text as SvgText } from 'react-native-svg';
 
-// --- Componente de gráfica de pastel (donut) dinámica ---
-function DonutChart({ size = 116, strokeWidth = 11, percentage = 0, color = '#2563EB', label = '', value = '' }: {
-    size?: number; strokeWidth?: number; percentage?: number; color?: string; label?: string; value?: string;
+function DonutChart({ size = 116, strokeWidth = 11, percentage = 0, color = '#2563EB', label = '', value = '', oscuro = false }: {
+    size?: number; strokeWidth?: number; percentage?: number; color?: string; label?: string; value?: string; oscuro?: boolean;
 }) {
     const radius = (size - strokeWidth) / 2;
     const circumference = 2 * Math.PI * radius;
@@ -32,7 +32,7 @@ function DonutChart({ size = 116, strokeWidth = 11, percentage = 0, color = '#25
     return (
         <View style={{ alignItems: 'center' }}>
             <Svg width={size} height={size}>
-                <Circle cx={center} cy={center} r={radius} stroke="#CBD5E1" strokeWidth={strokeWidth} fill="none" />
+                <Circle cx={center} cy={center} r={radius} stroke={oscuro ? '#334155' : '#CBD5E1'} strokeWidth={strokeWidth} fill="none" />
                 <Circle
                     cx={center} cy={center} r={radius}
                     stroke={color} strokeWidth={strokeWidth} fill="none"
@@ -41,10 +41,10 @@ function DonutChart({ size = 116, strokeWidth = 11, percentage = 0, color = '#25
                     strokeLinecap="round"
                     rotation="-90" origin={`${center}, ${center}`}
                 />
-                <SvgText x={center} y={center - 5} textAnchor="middle" fontSize={size * 0.22} fontWeight="900" fill="#0F172A">
+                <SvgText x={center} y={center - 5} textAnchor="middle" fontSize={size * 0.22} fontWeight="900" fill={oscuro ? '#F8FAFC' : '#0F172A'}>
                     {value}
                 </SvgText>
-                <SvgText x={center} y={center + 15} textAnchor="middle" fontSize={Math.max(14, size * 0.12)} fontWeight="700" fill="#475569">
+                <SvgText x={center} y={center + 15} textAnchor="middle" fontSize={Math.max(14, size * 0.12)} fontWeight="700" fill={oscuro ? '#CBD5E1' : '#475569'}>
                     {label}
                 </SvgText>
             </Svg>
@@ -54,6 +54,7 @@ function DonutChart({ size = 116, strokeWidth = 11, percentage = 0, color = '#25
 
 export default function EstadisticasScreen() {
     const router = useRouter();
+    const { p, temaOscuro } = usePaletaVital();
     const { width } = useWindowDimensions();
     const esPantallaAncha = width >= 900;
 
@@ -177,30 +178,30 @@ export default function EstadisticasScreen() {
     }
 
     const logrosDesbloqueados = estadisticas.logros.filter(l => l.desbloqueado).length;
+    const cardDinamica = [styles.card, { backgroundColor: p.cardBg, borderWidth: 1, borderColor: p.cardBorder }];
 
-    // Bloque Izquierdo: Resumen en frases y Estado de Meta
     const columnaIzquierda = (
         <View style={{ gap: 18 }}>
-            {/* Tarjeta de Estado de Meta */}
-            <View style={styles.card}>
+            {/* Estado de Meta */}
+            <View style={cardDinamica}>
                 <View style={styles.progressHeader}>
-                    <View style={styles.visualIndicator}>
-                        <Ionicons name="heart" size={30} color="#DC2626" />
+                    <View style={[styles.visualIndicator, { backgroundColor: temaOscuro ? 'rgba(220, 38, 38, 0.25)' : '#FEE2E2' }]}>
+                        <Ionicons name="heart" size={30} color={temaOscuro ? '#F87171' : '#DC2626'} />
                     </View>
                     <View style={{ flex: 1, marginLeft: 14 }}>
-                        <Text style={styles.cardTitle}>Estado de Meta</Text>
-                        <Text style={styles.cardSubtitle}>
+                        <Text style={[styles.cardTitle, { color: p.textoPrincipal }]}>Estado de Meta</Text>
+                        <Text style={[styles.cardSubtitle, { color: p.textoSecundario }]}>
                             {diasConEjercicioSemana >= estadisticas.metaDias
                                 ? '¡Cumpliste tu meta de la semana!'
                                 : `${diasConEjercicioSemana} de ${estadisticas.metaDias} días con ejercicio esta semana`}
                         </Text>
                     </View>
-                    <View style={styles.percentageCircle}>
-                        <Text style={styles.percentageText}>{Math.round(porcentajeCompletado)}%</Text>
+                    <View style={[styles.percentageCircle, { backgroundColor: p.pillBg }]}>
+                        <Text style={[styles.percentageText, { color: p.pillText }]}>{Math.round(porcentajeCompletado)}%</Text>
                     </View>
                 </View>
 
-                <View style={styles.progressBarContainer}>
+                <View style={[styles.progressBarContainer, { backgroundColor: p.divisor }]}>
                     <LinearGradient
                         colors={porcentajeCompletado >= 100 ? ['#059669', '#10B981'] : [T.primario, '#60A5FA']}
                         style={[styles.progressBar, { width: `${Math.min(porcentajeCompletado, 100)}%` }]}
@@ -208,16 +209,16 @@ export default function EstadisticasScreen() {
                 </View>
             </View>
 
-            {/* Resumen en frases con números grandes */}
-            <View style={styles.card}>
+            {/* Resumen en frases */}
+            <View style={cardDinamica}>
                 <View style={styles.cardHeaderRow}>
-                    <Ionicons name="reader-outline" size={24} color={T.primario} />
-                    <Text style={styles.cardTitle}>Tu resumen</Text>
+                    <Ionicons name="reader-outline" size={24} color={temaOscuro ? T.acento : T.primario} />
+                    <Text style={[styles.cardTitle, { color: p.textoPrincipal }]}>Tu resumen</Text>
                 </View>
                 {[
                     {
                         icono: 'calendar',
-                        color: '#1D4ED8',
+                        color: temaOscuro ? '#60A5FA' : '#1D4ED8',
                         numero: `${diasConEjercicioSemana} de ${estadisticas.metaDias}`,
                         frase: `Esta semana hiciste ejercicio ${diasConEjercicioSemana} de ${estadisticas.metaDias} días.`,
                         extra: diasConEjercicioSemana >= estadisticas.metaDias
@@ -228,7 +229,7 @@ export default function EstadisticasScreen() {
                     },
                     {
                         icono: 'flame',
-                        color: '#B45309',
+                        color: temaOscuro ? '#FBBF24' : '#B45309',
                         numero: `${estadisticas.racha} ${estadisticas.racha === 1 ? 'día' : 'días'}`,
                         frase: estadisticas.racha === 1
                             ? 'Llevas 1 día seguido haciendo ejercicio.'
@@ -236,45 +237,45 @@ export default function EstadisticasScreen() {
                     },
                     {
                         icono: 'time',
-                        color: '#047857',
+                        color: temaOscuro ? '#34D399' : '#047857',
                         numero: `${estadisticas.minutos} min`,
                         frase: `En total llevas ${estadisticas.minutos} ${estadisticas.minutos === 1 ? 'minuto' : 'minutos'} de ejercicio.`,
                     },
                     {
                         icono: 'checkmark-done',
-                        color: '#6D28D9',
+                        color: temaOscuro ? '#C084FC' : '#6D28D9',
                         numero: `${estadisticas.completados}`,
                         frase: `Has completado ${estadisticas.completados} ${estadisticas.completados === 1 ? 'ejercicio' : 'ejercicios'}.`,
                     },
                     ...(estadisticas.esfuerzoPromedio !== null ? [{
                         icono: 'happy',
-                        color: '#0E7490',
+                        color: temaOscuro ? '#22D3EE' : '#0E7490',
                         numero: comoTeSientes(estadisticas.esfuerzoPromedio).palabra,
                         frase: `En promedio, los ejercicios te han parecido ${comoTeSientes(estadisticas.esfuerzoPromedio).frase}.`,
                     }] : []),
                 ].map((item, i) => (
-                    <View key={i} style={[styles.resumenFila, i === 0 && { borderTopWidth: 0, paddingTop: 6 }]}>
-                        <View style={[styles.resumenIcono, { backgroundColor: item.color + '1A' }]}>
+                    <View key={i} style={[styles.resumenFila, { borderTopColor: p.divisor }, i === 0 && { borderTopWidth: 0, paddingTop: 6 }]}>
+                        <View style={[styles.resumenIcono, { backgroundColor: item.color + '22' }]}>
                             <Ionicons name={item.icono as any} size={28} color={item.color} />
                         </View>
                         <View style={{ flex: 1 }}>
                             <Text style={[styles.resumenNumero, { color: item.color }]}>{item.numero}</Text>
-                            <Text style={styles.resumenFrase}>{item.frase}</Text>
-                            {item.extra ? <Text style={styles.resumenExtra}>{item.extra}</Text> : null}
+                            <Text style={[styles.resumenFrase, { color: p.textoPrincipal }]}>{item.frase}</Text>
+                            {item.extra ? <Text style={[styles.resumenExtra, { color: p.textoSecundario }]}>{item.extra}</Text> : null}
                         </View>
                     </View>
                 ))}
             </View>
 
-            {/* Esfuerzo percibido y sesiones detenidas */}
-            <View style={styles.card}>
+            {/* Esfuerzo percibido */}
+            <View style={cardDinamica}>
                 <View style={styles.cardHeaderRow}>
-                    <Ionicons name="pulse" size={24} color={T.primario} />
-                    <Text style={styles.cardTitle}>Cómo te has sentido</Text>
+                    <Ionicons name="pulse" size={24} color={temaOscuro ? T.acento : T.primario} />
+                    <Text style={[styles.cardTitle, { color: p.textoPrincipal }]}>Cómo te has sentido</Text>
                 </View>
-                <Text style={styles.esfuerzoText}>
+                <Text style={[styles.esfuerzoText, { color: p.textoSecundario }]}>
                     Esfuerzo promedio:{' '}
-                    <Text style={{ fontWeight: '900', color: '#0F172A' }}>
+                    <Text style={{ fontWeight: '900', color: p.textoPrincipal }}>
                         {estadisticas.esfuerzoPromedio === null ? 'sin datos aún' : `${estadisticas.esfuerzoPromedio} de 10`}
                     </Text>
                 </Text>
@@ -290,20 +291,20 @@ export default function EstadisticasScreen() {
         </View>
     );
 
-    // Bloque Derecho: Gráficas Donut y Actividad Semanal
     const columnaDerecha = (
         <View style={{ gap: 18 }}>
-            {/* Gráficas de Pastel Dinámicas */}
-            <View style={styles.card}>
+            {/* Gráficas Donut */}
+            <View style={cardDinamica}>
                 <View style={styles.cardHeaderRow}>
-                    <Ionicons name="pie-chart" size={24} color={T.primario} />
-                    <Text style={styles.cardTitle}>Resumen General</Text>
+                    <Ionicons name="pie-chart" size={24} color={temaOscuro ? T.acento : T.primario} />
+                    <Text style={[styles.cardTitle, { color: p.textoPrincipal }]}>Resumen General</Text>
                 </View>
                 <View style={styles.donutGrid}>
                     <View style={styles.donutItem}>
                         <DonutChart
+                            oscuro={temaOscuro}
                             percentage={Math.min(estadisticas.racha * 10, 100)}
-                            color="#D97706"
+                            color="#F59E0B"
                             value={`${estadisticas.racha}`}
                             label="días"
                         />
@@ -315,21 +316,23 @@ export default function EstadisticasScreen() {
 
                     <View style={styles.donutItem}>
                         <DonutChart
+                            oscuro={temaOscuro}
                             percentage={Math.min(estadisticas.puntos / 5, 100)}
-                            color={T.primario}
+                            color="#3B82F6"
                             value={`${estadisticas.puntos}`}
                             label="pts"
                         />
                         <View style={[styles.donutLabel, { backgroundColor: '#DBEAFE' }]}>
-                            <Ionicons name="star" size={16} color={T.primario} />
+                            <Ionicons name="star" size={16} color="#1D4ED8" />
                             <Text style={[styles.donutLabelText, { color: '#1E40AF' }]}>Puntos</Text>
                         </View>
                     </View>
 
                     <View style={styles.donutItem}>
                         <DonutChart
+                            oscuro={temaOscuro}
                             percentage={Math.min(estadisticas.calorias / 3, 100)}
-                            color="#DC2626"
+                            color="#EF4444"
                             value={`${estadisticas.calorias}`}
                             label="kcal"
                         />
@@ -341,8 +344,9 @@ export default function EstadisticasScreen() {
 
                     <View style={styles.donutItem}>
                         <DonutChart
+                            oscuro={temaOscuro}
                             percentage={Math.min(estadisticas.minutos / 0.6, 100)}
-                            color="#059669"
+                            color="#10B981"
                             value={`${estadisticas.minutos}`}
                             label="min"
                         />
@@ -354,17 +358,17 @@ export default function EstadisticasScreen() {
                 </View>
             </View>
 
-            {/* Gráfico de actividad semanal */}
-            <View style={styles.card}>
+            {/* Actividad semanal */}
+            <View style={cardDinamica}>
                 <View style={styles.cardHeaderRow}>
-                    <Ionicons name="bar-chart" size={24} color={T.primario} />
-                    <Text style={styles.cardTitle}>Actividad Semanal</Text>
+                    <Ionicons name="bar-chart" size={24} color={temaOscuro ? T.acento : T.primario} />
+                    <Text style={[styles.cardTitle, { color: p.textoPrincipal }]}>Actividad Semanal</Text>
                 </View>
 
                 {estadisticas.progresoSemanal.every(v => v === 0) ? (
                     <View style={styles.emptyChartBox}>
-                        <Ionicons name="analytics-outline" size={48} color="#94A3B8" />
-                        <Text style={styles.emptyChartText}>
+                        <Ionicons name="analytics-outline" size={48} color={p.textoSecundario} />
+                        <Text style={[styles.emptyChartText, { color: p.textoSecundario }]}>
                             Completa ejercicios para ver tu gráfico semanal
                         </Text>
                     </View>
@@ -372,16 +376,20 @@ export default function EstadisticasScreen() {
                     <View style={styles.barsContainer}>
                         {estadisticas.progresoSemanal.map((valor, index) => (
                             <View key={index} style={styles.barWrapper}>
-                                <Text style={styles.barValue}>
+                                <Text style={[styles.barValue, { color: p.textoPrincipal }]}>
                                     {valor > 0 ? valor : ''}
                                 </Text>
-                                <View style={styles.barOuterContainer}>
+                                <View style={[styles.barOuterContainer, { backgroundColor: p.divisor }]}>
                                     <LinearGradient
-                                        colors={valor > 0 ? [T.primario, '#60A5FA'] : ['#CBD5E1', '#CBD5E1']}
+                                        colors={valor > 0 ? [T.primario, '#60A5FA'] : [p.divisor, p.divisor]}
                                         style={[styles.bar, { height: `${Math.max((valor / maxProgreso) * 100, 8)}%` }]}
                                     />
                                 </View>
-                                <Text style={[styles.barLabel, valor > 0 && styles.barLabelActive]}>
+                                <Text style={[
+                                    styles.barLabel,
+                                    { color: valor > 0 ? (temaOscuro ? T.acento : T.primario) : p.textoSecundario },
+                                    valor > 0 && { fontWeight: '900' }
+                                ]}>
                                     {diasSemana[index]}
                                 </Text>
                             </View>
@@ -395,7 +403,7 @@ export default function EstadisticasScreen() {
     return (
         <PantallaCompleta menu={<MenuInferior />}>
             <Columna>
-                {/* Cabecera integrada al estilo de Inicio */}
+                {/* Cabecera */}
                 <View style={styles.headerTop}>
                     <View style={styles.headerTitleGroup}>
                         <TouchableOpacity
@@ -416,7 +424,6 @@ export default function EstadisticasScreen() {
                         </View>
                     </View>
 
-                    {/* Selector de período */}
                     <View style={styles.periodSelector}>
                         {['semana', 'mes', 'año'].map((periodo) => {
                             const activo = periodoSeleccionado === periodo;
@@ -436,17 +443,16 @@ export default function EstadisticasScreen() {
                     </View>
                 </View>
 
-                {/* Rejilla de 2 columnas en pantalla ancha, 1 columna en móvil */}
                 <View style={{ marginBottom: 18 }}>
                     <Rejilla izquierda={columnaIzquierda} derecha={columnaDerecha} />
                 </View>
 
-                {/* Sección de Logros a todo el ancho de la columna */}
-                <View style={styles.card}>
+                {/* Logros */}
+                <View style={cardDinamica}>
                     <View style={styles.achievementsHeader}>
                         <View style={styles.cardHeaderRow}>
-                            <Ionicons name="trophy" size={26} color="#D97706" />
-                            <Text style={styles.cardTitle}>Mis Logros</Text>
+                            <Ionicons name="trophy" size={26} color="#F59E0B" />
+                            <Text style={[styles.cardTitle, { color: p.textoPrincipal }]}>Mis Logros</Text>
                         </View>
                         <View style={styles.achievementCount}>
                             <Text style={styles.achievementCountText}>
@@ -461,28 +467,32 @@ export default function EstadisticasScreen() {
                                 key={logro.id}
                                 style={[
                                     styles.achievementItem,
+                                    { backgroundColor: p.boxBg, borderColor: p.boxBorder },
                                     esPantallaAncha && { flexBasis: '31%', flexGrow: 1 },
-                                    !logro.desbloqueado && styles.achievementLocked
+                                    !logro.desbloqueado && { opacity: 0.65 }
                                 ]}
                             >
-                                <View style={[styles.achievementIconCircle, !logro.desbloqueado && styles.achievementIconCircleLocked]}>
+                                <View style={[
+                                    styles.achievementIconCircle,
+                                    { backgroundColor: logro.desbloqueado ? '#FEF3C7' : (temaOscuro ? '#1E293B' : '#CBD5E1') }
+                                ]}>
                                     <Text style={styles.achievementIcon}>{logro.icono}</Text>
                                 </View>
                                 <View style={styles.achievementInfo}>
                                     <Text style={[
                                         styles.achievementName,
-                                        !logro.desbloqueado && styles.achievementNameLocked
+                                        { color: logro.desbloqueado ? p.textoPrincipal : p.textoSecundario }
                                     ]}>
                                         {logro.nombre}
                                     </Text>
-                                    <Text style={styles.achievementStatus}>
+                                    <Text style={[styles.achievementStatus, { color: p.textoSecundario }]}>
                                         {logro.desbloqueado
                                             ? '✅ Desbloqueado'
                                             : `Meta: ${logro.condicion} ${logro.tipo === 'ejercicios' ? 'ejercicios' : (logro.tipo === 'racha' ? 'días seguidos' : 'vasos de agua')}`}
                                     </Text>
                                 </View>
                                 {logro.desbloqueado && (
-                                    <Ionicons name="checkmark-circle" size={28} color="#16A34A" />
+                                    <Ionicons name="checkmark-circle" size={28} color="#22C55E" />
                                 )}
                             </View>
                         ))}
@@ -493,7 +503,6 @@ export default function EstadisticasScreen() {
     );
 }
 
-// Esfuerzo percibido (0–10) en palabras sencillas
 function comoTeSientes(promedio: number) {
     if (promedio <= 2) return { palabra: 'Muy ligero', frase: 'muy ligeros' };
     if (promedio <= 4) return { palabra: 'Ligero', frase: 'ligeros' };
@@ -503,362 +512,76 @@ function comoTeSientes(promedio: number) {
 }
 
 const styles = StyleSheet.create({
-    centeredContainer: {
-        flex: 1,
-        justifyContent: 'center',
-        alignItems: 'center',
-        paddingVertical: 140,
-    },
-    loadingText: {
-        marginTop: 16,
-        fontSize: 20,
-        fontWeight: '700',
-        color: '#FFFFFF',
-    },
-    headerTop: {
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        rowGap: 16,
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        marginBottom: 22,
-    },
-    headerTitleGroup: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 14,
-        flex: 1,
-        minWidth: 260,
-    },
+    centeredContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingVertical: 140 },
+    loadingText: { marginTop: 16, fontSize: 20, fontWeight: '700', color: '#FFFFFF' },
+    headerTop: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 16, justifyContent: 'space-between', alignItems: 'center', marginBottom: 22 },
+    headerTitleGroup: { flexDirection: 'row', alignItems: 'center', gap: 14, flex: 1, minWidth: 260 },
     backButton: {
-        width: 48,
-        height: 48,
-        borderRadius: 14,
-        backgroundColor: 'rgba(255, 255, 255, 0.12)',
-        borderWidth: 1,
-        borderColor: 'rgba(255, 255, 255, 0.2)',
-        justifyContent: 'center',
-        alignItems: 'center',
+        width: 48, height: 48, borderRadius: 14, backgroundColor: 'rgba(255, 255, 255, 0.12)',
+        borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.2)', justifyContent: 'center', alignItems: 'center',
         ...Platform.select({ web: { cursor: 'pointer' } as any }),
     },
-    headerTitle: {
-        fontSize: 32,
-        fontWeight: '900',
-        color: '#FFFFFF',
-    },
-    headerSubtitle: {
-        fontSize: 17,
-        color: '#D5DDF2',
-        marginTop: 2,
-        fontWeight: '500',
-    },
+    headerTitle: { fontSize: 32, fontWeight: '900', color: '#FFFFFF' },
+    headerSubtitle: { fontSize: 17, color: '#D5DDF2', marginTop: 2, fontWeight: '500' },
     periodSelector: {
-        flexDirection: 'row',
-        backgroundColor: 'rgba(255, 255, 255, 0.12)',
-        borderWidth: 1,
-        borderColor: 'rgba(255, 255, 255, 0.2)',
-        borderRadius: 16,
-        padding: 4,
-        gap: 4,
+        flexDirection: 'row', backgroundColor: 'rgba(255, 255, 255, 0.12)', borderWidth: 1,
+        borderColor: 'rgba(255, 255, 255, 0.2)', borderRadius: 16, padding: 4, gap: 4,
     },
     periodButton: {
-        paddingVertical: 10,
-        paddingHorizontal: 18,
-        borderRadius: 12,
-        minHeight: 44,
-        justifyContent: 'center',
-        alignItems: 'center',
+        paddingVertical: 10, paddingHorizontal: 18, borderRadius: 12, minHeight: 44, justifyContent: 'center', alignItems: 'center',
         ...Platform.select({ web: { cursor: 'pointer' } as any }),
     },
-    periodButtonActive: {
-        backgroundColor: T.primario,
-    },
-    periodText: {
-        fontSize: 16,
-        color: '#D5DDF2',
-        fontWeight: '700',
-    },
-    periodTextActive: {
-        color: '#FFFFFF',
-        fontWeight: '800',
-    },
-
-    // Tarjetas claras con alto contraste (mismo estilo que Inicio y Ejercicios)
+    periodButtonActive: { backgroundColor: T.primario },
+    periodText: { fontSize: 16, color: '#D5DDF2', fontWeight: '700' },
+    periodTextActive: { color: '#FFFFFF', fontWeight: '800' },
     card: {
-        backgroundColor: '#EEF1F6',
-        borderRadius: 22,
-        padding: 22,
+        borderRadius: 22, padding: 22,
         ...Platform.select({
             web: { boxShadow: '0 6px 20px rgba(0, 0, 0, 0.22)' } as any,
             ios: { shadowColor: '#000', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.22, shadowRadius: 12 },
             android: { elevation: 5 },
         }),
     },
-    cardHeaderRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 10,
-        marginBottom: 14,
-    },
-    cardTitle: {
-        fontSize: 22,
-        fontWeight: '900',
-        color: '#0F172A',
-    },
-    cardSubtitle: {
-        fontSize: 16,
-        color: '#334155',
-        fontWeight: '600',
-        marginTop: 2,
-    },
-
-    // Estado de Meta
-    progressHeader: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        marginBottom: 18,
-    },
-    visualIndicator: {
-        width: 56,
-        height: 56,
-        borderRadius: 28,
-        backgroundColor: '#FEE2E2',
-        justifyContent: 'center',
-        alignItems: 'center',
-    },
-    percentageCircle: {
-        backgroundColor: '#DBEAFE',
-        paddingHorizontal: 14,
-        paddingVertical: 8,
-        borderRadius: 999,
-    },
-    percentageText: {
-        fontSize: 18,
-        fontWeight: '900',
-        color: '#1E40AF',
-    },
-    progressBarContainer: {
-        height: 16,
-        backgroundColor: '#CBD5E1',
-        borderRadius: 8,
-        overflow: 'hidden',
-    },
-    progressBar: {
-        height: '100%',
-        borderRadius: 8,
-    },
-
-    // Resumen en frases
-    resumenFila: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 14,
-        paddingVertical: 14,
-        borderTopWidth: 1,
-        borderTopColor: '#CBD5E1',
-    },
-    resumenIcono: {
-        width: 54,
-        height: 54,
-        borderRadius: 27,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    resumenNumero: {
-        fontSize: 28,
-        fontWeight: '900',
-        lineHeight: 34,
-    },
-    resumenFrase: {
-        fontSize: 17,
-        lineHeight: 24,
-        color: '#1E293B',
-        fontWeight: '600',
-    },
-    resumenExtra: {
-        fontSize: 15,
-        lineHeight: 22,
-        color: '#475569',
-        marginTop: 2,
-        fontWeight: '600',
-    },
-
-    // Esfuerzo percibido
-    esfuerzoText: {
-        fontSize: 18,
-        lineHeight: 26,
-        color: '#1E293B',
-        fontWeight: '600',
-    },
+    cardHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 14 },
+    cardTitle: { fontSize: 22, fontWeight: '900' },
+    cardSubtitle: { fontSize: 16, fontWeight: '600', marginTop: 2 },
+    progressHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 18 },
+    visualIndicator: { width: 56, height: 56, borderRadius: 28, justifyContent: 'center', alignItems: 'center' },
+    percentageCircle: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999 },
+    percentageText: { fontSize: 18, fontWeight: '900' },
+    progressBarContainer: { height: 16, borderRadius: 8, overflow: 'hidden' },
+    progressBar: { height: '100%', borderRadius: 8 },
+    resumenFila: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 14, borderTopWidth: 1 },
+    resumenIcono: { width: 54, height: 54, borderRadius: 27, alignItems: 'center', justifyContent: 'center' },
+    resumenNumero: { fontSize: 28, fontWeight: '900', lineHeight: 34 },
+    resumenFrase: { fontSize: 17, lineHeight: 24, fontWeight: '600' },
+    resumenExtra: { fontSize: 15, lineHeight: 22, marginTop: 2, fontWeight: '600' },
+    esfuerzoText: { fontSize: 18, lineHeight: 26, fontWeight: '600' },
     avisoDetenidas: {
-        flexDirection: 'row',
-        alignItems: 'flex-start',
-        gap: 10,
-        marginTop: 12,
-        backgroundColor: '#FEF9C3',
-        borderWidth: 1,
-        borderColor: '#FACC15',
-        borderRadius: 12,
-        padding: 12,
+        flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginTop: 12, backgroundColor: '#FEF9C3',
+        borderWidth: 1, borderColor: '#FACC15', borderRadius: 12, padding: 12,
     },
-    avisoDetenidasText: {
-        flex: 1,
-        fontSize: 16,
-        lineHeight: 22,
-        color: '#713F12',
-        fontWeight: '700',
-    },
-
-    // Gráficas Donut
-    donutGrid: {
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        justifyContent: 'space-around',
-        rowGap: 20,
-        columnGap: 12,
-        paddingTop: 6,
-    },
-    donutItem: {
-        alignItems: 'center',
-        minWidth: 130,
-        gap: 10,
-    },
-    donutLabel: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 6,
-        paddingHorizontal: 14,
-        paddingVertical: 6,
-        borderRadius: 999,
-    },
-    donutLabelText: {
-        fontSize: 15,
-        fontWeight: '800',
-    },
-
-    // Actividad Semanal (Barras)
-    emptyChartBox: {
-        alignItems: 'center',
-        paddingVertical: 36,
-    },
-    emptyChartText: {
-        color: '#475569',
-        fontSize: 17,
-        marginTop: 10,
-        fontWeight: '700',
-        textAlign: 'center',
-    },
-    barsContainer: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        alignItems: 'flex-end',
-        height: 180,
-        paddingTop: 24,
-        paddingHorizontal: 8,
-    },
-    barWrapper: {
-        flex: 1,
-        alignItems: 'center',
-        height: '100%',
-        justifyContent: 'flex-end',
-    },
-    barValue: {
-        fontSize: 14,
-        fontWeight: '800',
-        color: '#0F172A',
-        marginBottom: 6,
-        height: 18,
-    },
-    barOuterContainer: {
-        width: 28,
-        height: 110,
-        backgroundColor: '#E2E8F0',
-        borderRadius: 14,
-        justifyContent: 'flex-end',
-        overflow: 'hidden',
-    },
-    bar: {
-        width: '100%',
-        borderRadius: 14,
-    },
-    barLabel: {
-        marginTop: 8,
-        fontSize: 15,
-        fontWeight: '700',
-        color: '#64748B',
-    },
-    barLabelActive: {
-        color: T.primario,
-        fontWeight: '900',
-    },
-
-    // Logros
-    achievementsHeader: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        marginBottom: 8,
-    },
-    achievementCount: {
-        backgroundColor: '#FEF3C7',
-        paddingHorizontal: 14,
-        paddingVertical: 6,
-        borderRadius: 999,
-    },
-    achievementCountText: {
-        fontSize: 16,
-        fontWeight: '900',
-        color: '#92400E',
-    },
-    achievementsGrid: {
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        gap: 12,
-    },
-    achievementItem: {
-        width: '100%',
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 14,
-        backgroundColor: '#FFFFFF',
-        padding: 16,
-        borderRadius: 16,
-        borderWidth: 1,
-        borderColor: '#CBD5E1',
-    },
-    achievementLocked: {
-        backgroundColor: '#E2E8F0',
-        opacity: 0.78,
-    },
-    achievementIconCircle: {
-        width: 52,
-        height: 52,
-        borderRadius: 26,
-        backgroundColor: '#FEF3C7',
-        justifyContent: 'center',
-        alignItems: 'center',
-    },
-    achievementIconCircleLocked: {
-        backgroundColor: '#CBD5E1',
-    },
-    achievementIcon: {
-        fontSize: 26,
-    },
-    achievementInfo: {
-        flex: 1,
-    },
-    achievementName: {
-        fontSize: 18,
-        fontWeight: '900',
-        color: '#0F172A',
-        marginBottom: 2,
-    },
-    achievementNameLocked: {
-        color: '#475569',
-    },
-    achievementStatus: {
-        fontSize: 15,
-        fontWeight: '600',
-        color: '#334155',
-    },
+    avisoDetenidasText: { flex: 1, fontSize: 16, lineHeight: 22, color: '#713F12', fontWeight: '700' },
+    donutGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-around', rowGap: 20, columnGap: 12, paddingTop: 6 },
+    donutItem: { alignItems: 'center', minWidth: 130, gap: 10 },
+    donutLabel: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 6, borderRadius: 999 },
+    donutLabelText: { fontSize: 15, fontWeight: '800' },
+    emptyChartBox: { alignItems: 'center', paddingVertical: 36 },
+    emptyChartText: { fontSize: 17, marginTop: 10, fontWeight: '700', textAlign: 'center' },
+    barsContainer: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', height: 180, paddingTop: 24, paddingHorizontal: 8 },
+    barWrapper: { flex: 1, alignItems: 'center', height: '100%', justifyContent: 'flex-end' },
+    barValue: { fontSize: 14, fontWeight: '800', marginBottom: 6, height: 18 },
+    barOuterContainer: { width: 28, height: 110, borderRadius: 14, justifyContent: 'flex-end', overflow: 'hidden' },
+    bar: { width: '100%', borderRadius: 14 },
+    barLabel: { marginTop: 8, fontSize: 15, fontWeight: '700' },
+    achievementsHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
+    achievementCount: { backgroundColor: '#FEF3C7', paddingHorizontal: 14, paddingVertical: 6, borderRadius: 999 },
+    achievementCountText: { fontSize: 16, fontWeight: '900', color: '#92400E' },
+    achievementsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+    achievementItem: { width: '100%', flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16, borderRadius: 16, borderWidth: 1 },
+    achievementIconCircle: { width: 52, height: 52, borderRadius: 26, justifyContent: 'center', alignItems: 'center' },
+    achievementIcon: { fontSize: 26 },
+    achievementInfo: { flex: 1 },
+    achievementName: { fontSize: 18, fontWeight: '900', marginBottom: 2 },
+    achievementStatus: { fontSize: 15, fontWeight: '600' },
 });
