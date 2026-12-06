@@ -28,7 +28,7 @@ const PANTALLAS_ANCHAS = [
   "admin",
 ];
 
-const RUTAS_PUBLICAS = ["/", "/login"];
+const RUTAS_PUBLICAS = ["/", "/login", "/recuperar-contrasena", "/reset-password"];
 
 // Mismos fondos que hooks/useTheme.ts (claro / oscuro)
 const FONDO_CLARO = "#F8FAFC";
@@ -113,16 +113,15 @@ export default function RootLayout() {
       .catch(() => {});
   }, [pathname]);
 
-  // En la web, si se cierra sesión en otra pestaña, esta pestaña también vuelve al login
+  // En la web, si se cierra sesión o se cambia de cuenta en otra pestaña, sincronizar esta pestaña
   useEffect(() => {
     if (Platform.OS !== "web" || typeof window === "undefined") return;
     const alCambiar = (e: StorageEvent) => {
-      if (
-        e.key === "jwtToken" &&
-        !e.newValue &&
-        !RUTAS_PUBLICAS.includes(window.location.pathname)
-      ) {
+      if (RUTAS_PUBLICAS.includes(window.location.pathname)) return;
+      if (e.key === "jwtToken" && !e.newValue) {
         sesionTerminada();
+      } else if (e.key === "userId" && e.oldValue && e.newValue && e.oldValue !== e.newValue) {
+        window.location.replace("/login");
       }
     };
     window.addEventListener("storage", alCambiar);
@@ -174,6 +173,8 @@ export default function RootLayout() {
         >
           <Stack.Screen name="index" />
           <Stack.Screen name="login" />
+          <Stack.Screen name="recuperar-contrasena" />
+          <Stack.Screen name="reset-password" />
           <Stack.Screen name="consentimiento" />
           <Stack.Screen name="valoracion" />
           <Stack.Screen name="mis-datos" />

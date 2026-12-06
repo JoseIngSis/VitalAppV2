@@ -98,6 +98,7 @@ export default function HomeScreen() {
   // Nombres (en minúsculas) de los ejercicios completados hoy, según el historial de la BD
   const [hechosHoy, setHechosHoy] = useState<string[]>([]);
   const [proximoRecordatorio, setProximoRecordatorio] = useState<string | null>(null);
+  const [solicitudesCuidador, setSolicitudesCuidador] = useState(0);
 
   // Cargar datos cada vez que la pantalla tiene foco
   useFocusEffect(
@@ -198,6 +199,16 @@ export default function HomeScreen() {
         }
       } catch (error) {
         setProximoRecordatorio(null);
+      }
+
+      try {
+        const resCuid = await fetchSeguro(`${API_URL}/cuidadores`);
+        const dataCuid = await resCuid.json();
+        if (dataCuid.success && Array.isArray(dataCuid.vinculos)) {
+          setSolicitudesCuidador(dataCuid.vinculos.filter((v: any) => v.estado === 'pendiente').length);
+        }
+      } catch (error) {
+        setSolicitudesCuidador(0);
       }
 
       const hydrationGuardado = await AsyncStorage.getItem('userHydration');
@@ -638,6 +649,7 @@ export default function HomeScreen() {
         botonTexto={accionHero?.texto}
         onBoton={accionHero?.onPress}
         onPerfil={irAPerfil}
+        onCerrarSesion={cerrarSesion}
       />
 
       {/* Tres bloques de color con los números de la semana */}
@@ -669,6 +681,18 @@ export default function HomeScreen() {
       />
 
       <Columna>
+        {solicitudesCuidador > 0 && (
+          <View style={{ marginBottom: 14 }}>
+            <Aviso tipo="medico" icono="people">
+              {solicitudesCuidador === 1
+                ? 'Tienes 1 solicitud de cuidador pendiente. Un familiar o cuidador ingresó tu código y espera tu autorización.'
+                : `Tienes ${solicitudesCuidador} solicitudes de cuidador pendientes. Un familiar o cuidador ingresó tu código y espera tu autorización.`}
+            </Aviso>
+            <View style={{ marginTop: 8 }}>
+              <BotonPrincipal texto="Revisar y autorizar" icono="people" onPress={() => router.push('/mis-datos')} />
+            </View>
+          </View>
+        )}
 
         <Rejilla
           izquierda={

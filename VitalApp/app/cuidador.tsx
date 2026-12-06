@@ -1,7 +1,7 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
     View, Text, StyleSheet, ScrollView, TouchableOpacity, SafeAreaView,
-    StatusBar, ActivityIndicator, TextInput, RefreshControl, Platform, Share,
+    StatusBar, ActivityIndicator, TextInput, RefreshControl, Platform,
 } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -11,8 +11,14 @@ import { useTheme } from '../hooks/useTheme';
 import { API_URL } from '../constants/config';
 import { fetchSeguro } from '../utils/api';
 import { avisar } from '../utils/dialogos';
-
-type PeriodoKey = 'dia' | 'semana' | 'mes';
+import {
+    descargarReportePdf,
+    imprimirReporte,
+    type DatosReportePdf,
+    type PeriodoKey,
+    type ResumenPeriodoReporte,
+    type SesionReporte,
+} from '../utils/reportePdf';
 
 interface Adulto {
     id_vinculo: number;
@@ -22,27 +28,8 @@ interface Adulto {
     nivel_funcional: number | null;
 }
 
-interface Sesion {
-    ejercicio: string;
-    fecha_hora_inicio: string;
-    duracion_segundos: number | null;
-    calorias_quemadas?: number | null;
-    nivel_esfuerzo: number | null;
-    completado: number;
-    comentarios: string | null;
-}
-
-interface ResumenPeriodo {
-    totales: {
-        sesiones: number;
-        completadas: number;
-        detenidas: number;
-        minutos: number;
-        calorias: number;
-        esfuerzo_promedio: number | null;
-    };
-    sesiones: Sesion[];
-}
+type Sesion = SesionReporte;
+type ResumenPeriodo = ResumenPeriodoReporte;
 
 interface Progreso {
     adulto?: { id_usuario: number; nombre: string; edad: number | null; nivel_funcional: number | null } | null;
@@ -73,142 +60,6 @@ const ETIQUETA_PERIODO: Record<PeriodoKey, string> = {
     mes: 'Este mes',
 };
 
-function escaparHtml(texto: string): string {
-    return String(texto || '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
-}
-
-function generarHtmlReportePDF(
-    adulto: Adulto,
-    cuidadorNombre: string,
-    progreso: Progreso,
-    periodoActivo: PeriodoKey
-): string {
-    const fechaGeneracion = new Date().toLocaleString('es-MX', { dateStyle: 'long', timeStyle: 'short' });
-    const nivelTexto = adulto.nivel_funcional !== null ? (NOMBRE_NIVEL[adulto.nivel_funcional] || `Nivel ${adulto.nivel_funcional}`) : 'Sin asignar';
-    const pDia = progreso.periodos?.dia;
-    const pSem = progreso.periodos?.semana;
-    const pMes = progreso.periodos?.mes;
-    const sesionesPeriodo = progreso.periodos?.[periodoActivo]?.sesiones ?? progreso.sesiones;
-
-    const filasResumen = [
-        { nombre: 'Día (Hoy)', data: pDia?.totales },
-        { nombre: 'Semana actual', data: pSem?.totales },
-        { nombre: 'Mes actual', data: pMes?.totales },
-    ].map(r => `
-        <tr>
-            <td><strong>${r.nombre}</strong></td>
-            <td>${r.data?.completadas ?? 0}</td>
-            <td>${r.data?.detenidas ?? 0}</td>
-            <td>${r.data?.minutos ?? 0} min</td>
-            <td>${r.data?.calorias ?? 0} kcal</td>
-            <td>${r.data?.esfuerzo_promedio !== null && r.data?.esfuerzo_promedio !== undefined ? `${r.data.esfuerzo_promedio}/10` : '—'}</td>
-        </tr>
-    `).join('');
-
-    const filasSesiones = sesionesPeriodo.length === 0
-        ? `<tr><td colspan="5" style="text-align:center;color:#64748B;">Sin ejercicios registrados en este período.</td></tr>`
-        : sesionesPeriodo.map(s => {
-            const fecha = new Date(s.fecha_hora_inicio).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' });
-            const durMin = s.duracion_segundos ? `${Math.max(1, Math.round(s.duracion_segundos / 60))} min` : '—';
-            const estado = s.completado ? 'Completado' : (s.comentarios || 'Detenido');
-            const esfuerzo = s.nivel_esfuerzo !== null && s.nivel_esfuerzo !== undefined ? `${s.nivel_esfuerzo}/10` : '—';
-            return `
-                <tr>
-                    <td>${escaparHtml(fecha)}</td>
-                    <td><strong>${escaparHtml(s.ejercicio)}</strong></td>
-                    <td>${durMin}</td>
-                    <td>${esfuerzo}</td>
-                    <td><span class="badge ${s.completado ? 'ok' : 'warn'}">${escaparHtml(estado)}</span></td>
-                </tr>
-            `;
-        }).join('');
-
-    return `<!DOCTYPE html>
-<html lang="es">
-<head>
-<meta charset="UTF-8" />
-<title>Reporte VitalApp - ${escaparHtml(adulto.nombre)}</title>
-<style>
-    * { box-sizing: border-box; }
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #0F172A; margin: 0; padding: 32px; background: #fff; }
-    .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px solid #1D4ED8; padding-bottom: 16px; margin-bottom: 24px; }
-    .brand { font-size: 24px; font-weight: 900; color: #1D4ED8; letter-spacing: -0.5px; }
-    .sub { font-size: 13px; color: #64748B; margin-top: 4px; }
-    .meta { text-align: right; font-size: 12px; color: #475569; line-height: 1.6; }
-    .patient-box { background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px; padding: 16px 20px; margin-bottom: 24px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 16px; }
-    .patient-item small { display: block; font-size: 11px; text-transform: uppercase; color: #64748B; font-weight: 700; letter-spacing: 0.5px; }
-    .patient-item strong { font-size: 16px; color: #0F172A; }
-    h2 { font-size: 16px; color: #1E293B; margin: 22px 0 10px; border-left: 4px solid #2563EB; padding-left: 10px; }
-    table { width: 100%; border-collapse: collapse; margin-bottom: 20px; font-size: 13px; }
-    th { background: #F1F5F9; color: #334155; text-align: left; padding: 10px 12px; font-weight: 700; border-bottom: 2px solid #CBD5E1; }
-    td { padding: 10px 12px; border-bottom: 1px solid #E2E8F0; }
-    .badge { display: inline-block; padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; }
-    .badge.ok { background: #DCFCE7; color: #15803D; }
-    .badge.warn { background: #FEE2E2; color: #B91C1C; }
-    .footer { margin-top: 32px; padding-top: 12px; border-top: 1px solid #E2E8F0; font-size: 11px; color: #94A3B8; text-align: center; }
-    @media print {
-        body { padding: 16px; }
-        @page { margin: 14mm; size: auto; }
-    }
-</style>
-</head>
-<body>
-    <div class="header">
-        <div>
-            <div class="brand">VitalApp · Reporte de Seguimiento</div>
-            <div class="sub">Informe de actividad física para cuidador / familiar</div>
-        </div>
-        <div class="meta">
-            <div><strong>Generado:</strong> ${escaparHtml(fechaGeneracion)}</div>
-            <div><strong>Cuidador:</strong> ${escaparHtml(cuidadorNombre || 'Cuidador')}</div>
-        </div>
-    </div>
-
-    <div class="patient-box">
-        <div class="patient-item"><small>Adulto mayor</small><strong>${escaparHtml(adulto.nombre)}</strong></div>
-        <div class="patient-item"><small>Nivel funcional</small><strong>${escaparHtml(nivelTexto)}</strong></div>
-        <div class="patient-item"><small>Racha actual</small><strong>${progreso.racha} días seguidos</strong></div>
-        <div class="patient-item"><small>Período consultado</small><strong>${escaparHtml(ETIQUETA_PERIODO[periodoActivo])}</strong></div>
-    </div>
-
-    <h2>Resumen por Período (Día, Semana y Mes)</h2>
-    <table>
-        <thead>
-            <tr>
-                <th>Período</th>
-                <th>Completados</th>
-                <th>Detenidos</th>
-                <th>Tiempo activo</th>
-                <th>Calorías</th>
-                <th>Esfuerzo prom.</th>
-            </tr>
-        </thead>
-        <tbody>${filasResumen}</tbody>
-    </table>
-
-    <h2>Detalle de Ejercicios · ${escaparHtml(ETIQUETA_PERIODO[periodoActivo])}</h2>
-    <table>
-        <thead>
-            <tr>
-                <th>Fecha y hora</th>
-                <th>Ejercicio</th>
-                <th>Duración</th>
-                <th>Esfuerzo</th>
-                <th>Estado</th>
-            </tr>
-        </thead>
-        <tbody>${filasSesiones}</tbody>
-    </table>
-
-    <div class="footer">Documento generado desde el Módulo de Cuidadores de VitalApp.</div>
-</body>
-</html>`;
-}
-
 // Pantalla del cuidador o familiar (RF12): menú de adultos mayores, progreso día/semana/mes y exportación PDF
 export default function CuidadorScreen() {
     const router = useRouter();
@@ -223,24 +74,45 @@ export default function CuidadorScreen() {
     const [progreso, setProgreso] = useState<Progreso | null>(null);
     const [cargando, setCargando] = useState(true);
     const [enviando, setEnviando] = useState(false);
+    const [generandoPdf, setGenerandoPdf] = useState(false);
 
-    const cargarAdultos = async () => {
+    const cargarAdultos = useCallback(async (silencioso = false) => {
         try {
+            const rol = await AsyncStorage.getItem('userRol');
+            if (rol && rol !== 'cuidador') {
+                router.replace(rol === 'admin' ? '/admin' : '/home');
+                return;
+            }
             setNombre((await AsyncStorage.getItem('userName')) || '');
             const res = await fetchSeguro(`${API_URL}/cuidador/adultos`);
             const data = await res.json();
-            if (data.success) setAdultos(data.adultos);
+            if (data.success) {
+                setAdultos(data.adultos);
+            } else if (!silencioso && data.message && !String(data.message).includes('Token JWT')) {
+                avisar('No se pudo cargar', data.message);
+            }
         } catch (e) {
             console.log('No se pudo cargar la lista de adultos:', e);
         } finally {
-            setCargando(false);
+            if (!silencioso) setCargando(false);
         }
-    };
+    }, [router]);
 
-    useFocusEffect(useCallback(() => { cargarAdultos(); }, []));
+    useFocusEffect(useCallback(() => { cargarAdultos(); }, [cargarAdultos]));
+
+    // Actualiza automáticamente mientras haya solicitudes pendientes para reflejar la autorización al instante
+    useEffect(() => {
+        const hayPendientes = adultos.some(a => a.estado === 'pendiente');
+        if (!hayPendientes || seleccionado) return;
+        const timer = setInterval(() => {
+            cargarAdultos(true);
+        }, 8000);
+        return () => clearInterval(timer);
+    }, [adultos, seleccionado, cargarAdultos]);
 
     const vincular = async () => {
-        if (codigo.replace(/\D/g, '').length !== 6) {
+        const codigoLimpio = codigo.replace(/\D/g, '').slice(0, 6);
+        if (codigoLimpio.length !== 6) {
             avisar('Código incompleto', 'El código tiene 6 números. Pídeselo al adulto mayor.');
             return;
         }
@@ -248,7 +120,7 @@ export default function CuidadorScreen() {
         try {
             const res = await fetchSeguro(`${API_URL}/cuidador/vincular`, {
                 method: 'POST',
-                body: JSON.stringify({ codigo }),
+                body: JSON.stringify({ codigo: codigoLimpio }),
             });
             const data = await res.json();
             avisar(data.success ? 'Solicitud enviada' : 'No se pudo vincular', data.message);
@@ -285,46 +157,50 @@ export default function CuidadorScreen() {
         }
     };
 
-    const descargarPDF = async () => {
-        if (!seleccionado || !progreso) return;
-        if (Platform.OS === 'web' && typeof document !== 'undefined') {
-            const html = generarHtmlReportePDF(seleccionado, nombre, progreso, periodo);
-            const iframe = document.createElement('iframe');
-            iframe.style.position = 'fixed';
-            iframe.style.right = '0';
-            iframe.style.bottom = '0';
-            iframe.style.width = '0';
-            iframe.style.height = '0';
-            iframe.style.border = '0';
-            document.body.appendChild(iframe);
-            const doc = iframe.contentWindow?.document;
-            if (doc) {
-                doc.open();
-                doc.write(html);
-                doc.close();
-                setTimeout(() => {
-                    iframe.contentWindow?.focus();
-                    iframe.contentWindow?.print();
-                    setTimeout(() => {
-                        if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
-                    }, 1500);
-                }, 250);
-            } else {
-                avisar('No se pudo generar el PDF', 'Intenta desde otro navegador o habilita la impresión.');
-            }
-            return;
-        }
+    const construirDatosReporte = (): DatosReportePdf | null => {
+        if (!seleccionado || !progreso) return null;
+        return {
+            tituloReporte: 'VitalApp · Reporte de Seguimiento',
+            subtituloReporte: 'Informe visual de actividad física para cuidador / familiar',
+            nombreArchivo: `reporte-vitalapp-${seleccionado.nombre}`,
+            adultoNombre: seleccionado.nombre,
+            edad: progreso.adulto?.edad ?? null,
+            nivelFuncional: seleccionado.nivel_funcional,
+            cuidadorNombre: nombre || 'Cuidador',
+            racha: progreso.racha,
+            ultimaAlarma: progreso.ultima_alarma,
+            semana: progreso.semana,
+            totales: progreso.totales,
+            sesiones: progreso.sesiones,
+            periodos: progreso.periodos,
+            periodoActivo: periodo,
+        };
+    };
 
-        const resumenPeriodo = progreso.periodos?.[periodo];
-        const t = resumenPeriodo?.totales ?? progreso.totales;
-        const mensaje = [
-            `Reporte VitalApp — ${seleccionado.nombre}`,
-            `Período: ${ETIQUETA_PERIODO[periodo]}`,
-            `Racha: ${progreso.racha} días seguidos`,
-            `Completados: ${t.completadas} | Detenidos: ${t.detenidas}`,
-            `Tiempo activo: ${t.minutos} min | Esfuerzo prom.: ${t.esfuerzo_promedio ?? '—'}/10`,
-        ].join('\n');
-        await Share.share({ title: `Reporte ${seleccionado.nombre}`, message: mensaje });
+    const descargarPDF = async () => {
+        const datos = construirDatosReporte();
+        if (!datos) return;
+        setGenerandoPdf(true);
+        try {
+            await descargarReportePdf(datos);
+        } catch (e: any) {
+            avisar('No se pudo generar el PDF', e?.message || 'Inténtalo de nuevo.');
+        } finally {
+            setGenerandoPdf(false);
+        }
+    };
+
+    const imprimirPDF = async () => {
+        const datos = construirDatosReporte();
+        if (!datos) return;
+        setGenerandoPdf(true);
+        try {
+            await imprimirReporte(datos);
+        } catch (e: any) {
+            avisar('No se pudo imprimir', e?.message || 'Inténtalo de nuevo.');
+        } finally {
+            setGenerandoPdf(false);
+        }
     };
 
     const cerrarSesion = async () => {
@@ -368,10 +244,30 @@ export default function CuidadorScreen() {
                             </TouchableOpacity>
 
                             {progreso && (
-                                <TouchableOpacity style={styles.btnPdf} onPress={descargarPDF} activeOpacity={0.85}>
-                                    <Ionicons name="download-outline" size={18} color="#FFFFFF" />
-                                    <Text style={styles.btnPdfTexto}>Descargar PDF</Text>
-                                </TouchableOpacity>
+                                <View style={styles.pdfActionsRow}>
+                                    <TouchableOpacity
+                                        style={styles.btnImprimir}
+                                        onPress={imprimirPDF}
+                                        disabled={generandoPdf}
+                                        activeOpacity={0.85}
+                                    >
+                                        <Ionicons name="print-outline" size={18} color="#FFFFFF" />
+                                        <Text style={styles.btnPdfTexto}>Imprimir</Text>
+                                    </TouchableOpacity>
+                                    <TouchableOpacity
+                                        style={styles.btnPdf}
+                                        onPress={descargarPDF}
+                                        disabled={generandoPdf}
+                                        activeOpacity={0.85}
+                                    >
+                                        {generandoPdf ? (
+                                            <ActivityIndicator size="small" color="#FFFFFF" />
+                                        ) : (
+                                            <Ionicons name="download-outline" size={18} color="#FFFFFF" />
+                                        )}
+                                        <Text style={styles.btnPdfTexto}>Descargar PDF</Text>
+                                    </TouchableOpacity>
+                                </View>
                             )}
                         </View>
 
@@ -476,20 +372,65 @@ export default function CuidadorScreen() {
                                     ))}
                                 </View>
 
-                                {periodo === 'semana' && (
-                                    <View style={tarjeta}>
-                                        <Text style={[styles.tarjetaTitulo, { color: colors.text }]}>Actividad diaria de esta semana</Text>
-                                        <View style={styles.barras}>
-                                            {progreso.semana.map((n, i) => (
-                                                <View key={i} style={styles.barraCol}>
-                                                    <Text style={[styles.barraNum, { color: colors.text }]}>{n}</Text>
-                                                    <View style={[styles.barra, { height: 10 + (n / maxSemana) * 90, backgroundColor: n > 0 ? '#2563EB' : colors.cardBorder }]} />
-                                                    <Text style={[styles.barraDia, { color: colors.textSecondary }]}>{DIAS[i]}</Text>
+                                {/* Gráficas visibles del progreso del adulto mayor */}
+                                <View style={tarjeta}>
+                                    <Text style={[styles.tarjetaTitulo, { color: colors.text }]}>Actividad diaria de esta semana</Text>
+                                    <View style={styles.barras}>
+                                        {progreso.semana.map((n, i) => (
+                                            <View key={i} style={styles.barraCol}>
+                                                <Text style={[styles.barraNum, { color: colors.text }]}>{n}</Text>
+                                                <View style={[styles.barra, { height: 10 + (n / maxSemana) * 90, backgroundColor: n > 0 ? '#2563EB' : colors.cardBorder }]} />
+                                                <Text style={[styles.barraDia, { color: colors.textSecondary }]}>{DIAS[i]}</Text>
+                                            </View>
+                                        ))}
+                                    </View>
+                                </View>
+
+                                {(() => {
+                                    const totalSes = (totales.completadas || 0) + (totales.detenidas || 0);
+                                    const pctOk = totalSes > 0 ? Math.round(((totales.completadas || 0) / totalSes) * 100) : 0;
+                                    const pDia = progreso.periodos?.dia?.totales;
+                                    const pSem = progreso.periodos?.semana?.totales;
+                                    const pMes = progreso.periodos?.mes?.totales;
+                                    const maxMinComp = Math.max(1, pDia?.minutos || 0, pSem?.minutos || 0, pMes?.minutos || 0);
+                                    return (
+                                        <View style={tarjeta}>
+                                            <Text style={[styles.tarjetaTitulo, { color: colors.text }]}>Cumplimiento y comparativa por período</Text>
+                                            <View style={styles.cumplimientoRow}>
+                                                <Text style={[styles.texto, { color: colors.text, fontWeight: '700' }]}>
+                                                    Tasa de cumplimiento ({ETIQUETA_PERIODO[periodo]})
+                                                </Text>
+                                                <Text style={[styles.texto, { color: '#059669', fontWeight: '800' }]}>
+                                                    {pctOk}% ({totales.completadas}/{totalSes})
+                                                </Text>
+                                            </View>
+                                            <View style={[styles.barraProgresoFondo, { backgroundColor: colors.cardBorder }]}>
+                                                <View style={[styles.barraProgresoRelleno, { width: `${pctOk}%`, backgroundColor: '#059669' }]} />
+                                            </View>
+
+                                            {[
+                                                { lbl: 'Hoy', min: pDia?.minutos ?? 0, comp: pDia?.completadas ?? 0 },
+                                                { lbl: 'Semana', min: pSem?.minutos ?? 0, comp: pSem?.completadas ?? 0 },
+                                                { lbl: 'Mes', min: pMes?.minutos ?? 0, comp: pMes?.completadas ?? 0 },
+                                            ].map(item => (
+                                                <View key={item.lbl} style={styles.compFila}>
+                                                    <Text style={[styles.compLbl, { color: colors.textSecondary }]}>{item.lbl}</Text>
+                                                    <View style={[styles.compTrack, { backgroundColor: colors.isDark ? '#1E293B' : '#F1F5F9' }]}>
+                                                        <View
+                                                            style={[
+                                                                styles.compFill,
+                                                                { width: `${item.min > 0 ? Math.max(6, Math.round((item.min / maxMinComp) * 100)) : 0}%` },
+                                                            ]}
+                                                        />
+                                                    </View>
+                                                    <Text style={[styles.compVal, { color: colors.text }]}>
+                                                        {item.min}m · {item.comp} ses.
+                                                    </Text>
                                                 </View>
                                             ))}
                                         </View>
-                                    </View>
-                                )}
+                                    );
+                                })()}
 
                                 <View style={tarjeta}>
                                     <View style={styles.cardHeaderRow}>
@@ -622,7 +563,7 @@ export default function CuidadorScreen() {
                                 keyboardType="number-pad"
                                 placeholder="000000"
                                 placeholderTextColor={colors.textSecondary}
-                                maxLength={6}
+                                maxLength={12}
                             />
                             <TouchableOpacity style={styles.botonPrincipal} onPress={vincular} disabled={enviando}>
                                 {enviando ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.botonPrincipalTexto}>Enviar solicitud</Text>}
@@ -634,9 +575,19 @@ export default function CuidadorScreen() {
                         <Text style={[styles.tarjetaTitulo, { color: colors.text, marginBottom: 0 }]}>
                             Menú de adultos mayores
                         </Text>
-                        <Text style={[styles.textoChico, { color: colors.textSecondary }]}>
-                            {adultosFiltrados.length} {adultosFiltrados.length === 1 ? 'registro' : 'registros'}
-                        </Text>
+                        <View style={styles.menuHeaderRight}>
+                            <TouchableOpacity
+                                style={[styles.btnActualizar, { borderColor: colors.cardBorder, backgroundColor: colors.card }]}
+                                onPress={() => cargarAdultos()}
+                                activeOpacity={0.8}
+                            >
+                                <Ionicons name="refresh" size={16} color="#2563EB" />
+                                <Text style={styles.btnActualizarTxt}>Actualizar</Text>
+                            </TouchableOpacity>
+                            <Text style={[styles.textoChico, { color: colors.textSecondary }]}>
+                                {adultosFiltrados.length} {adultosFiltrados.length === 1 ? 'registro' : 'registros'}
+                            </Text>
+                        </View>
                     </View>
 
                     {adultos.length > 2 && (
@@ -783,12 +734,19 @@ const styles = StyleSheet.create({
         width: 36, height: 36, borderRadius: 18, backgroundColor: '#EFF6FF',
         justifyContent: 'center', alignItems: 'center',
     },
-    topBarDetalle: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
+    topBarDetalle: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, flexWrap: 'wrap', gap: 10 },
+    pdfActionsRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     volverHero: {
         flexDirection: 'row', alignItems: 'center', gap: 6,
         backgroundColor: 'rgba(255,255,255,0.14)', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 12,
     },
     volverHeroTexto: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+    btnImprimir: {
+        flexDirection: 'row', alignItems: 'center', gap: 6,
+        backgroundColor: 'rgba(255,255,255,0.16)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.28)',
+        paddingHorizontal: 13, paddingVertical: 10, borderRadius: 14,
+        ...Platform.select({ web: { cursor: 'pointer' as any } }),
+    },
     btnPdf: {
         flexDirection: 'row', alignItems: 'center', gap: 8,
         backgroundColor: '#DC2626', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 14,
@@ -799,6 +757,21 @@ const styles = StyleSheet.create({
         }),
     },
     btnPdfTexto: { color: '#FFFFFF', fontSize: 14, fontWeight: '800' },
+    menuHeaderRight: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+    btnActualizar: {
+        flexDirection: 'row', alignItems: 'center', gap: 5,
+        borderWidth: 1, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6,
+        ...Platform.select({ web: { cursor: 'pointer' as any } }),
+    },
+    btnActualizarTxt: { color: '#2563EB', fontSize: 13, fontWeight: '700' },
+    cumplimientoRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
+    barraProgresoFondo: { height: 12, borderRadius: 6, overflow: 'hidden', marginBottom: 14 },
+    barraProgresoRelleno: { height: '100%', borderRadius: 6 },
+    compFila: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 8 },
+    compLbl: { width: 58, fontSize: 13, fontWeight: '700' },
+    compTrack: { flex: 1, height: 12, borderRadius: 6, overflow: 'hidden' },
+    compFill: { height: '100%', borderRadius: 6, backgroundColor: '#2563EB' },
+    compVal: { width: 92, textAlign: 'right', fontSize: 12, fontWeight: '700' },
     perfilHeroRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
     perfilMetaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6 },
     heroChip: {

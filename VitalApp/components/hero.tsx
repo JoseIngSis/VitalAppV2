@@ -12,7 +12,7 @@ import { T } from '../constants/tema';
  * Si `imagenes` está vacío muestra el degradado azul de VitalApp.
  */
 export function Hero({
-    imagenes, intervaloMs = 5000, saludo, frase, botonTexto, onBoton, onPerfil,
+    imagenes, intervaloMs = 5000, saludo, frase, botonTexto, onBoton, onPerfil, onCerrarSesion,
 }: {
     imagenes: ImageSourcePropType[];
     intervaloMs?: number;
@@ -21,6 +21,7 @@ export function Hero({
     botonTexto?: string;       // por ejemplo "Hacer mi rutina de hoy"
     onBoton?: () => void;
     onPerfil?: () => void;
+    onCerrarSesion?: () => void;
 }) {
     const { width } = useWindowDimensions();
     const grande = width >= 900;
@@ -53,10 +54,20 @@ export function Hero({
             {/* Velo azul para que el texto se lea sobre cualquier foto */}
             <View style={h.velo} pointerEvents="none" />
 
-            {onPerfil ? (
-                <TouchableOpacity onPress={onPerfil} style={h.perfil} accessibilityLabel="Mi perfil" accessibilityRole="button">
-                    <Ionicons name="person" size={24} color="#FFFFFF" />
-                </TouchableOpacity>
+            {(onPerfil || onCerrarSesion) ? (
+                <View style={h.accionesTop}>
+                    {onCerrarSesion ? (
+                        <TouchableOpacity onPress={onCerrarSesion} style={h.botonSalir} accessibilityLabel="Cerrar sesión" accessibilityRole="button">
+                            <Ionicons name="log-out-outline" size={20} color="#FECACA" />
+                            <Text style={h.botonSalirTxt}>Cerrar sesión</Text>
+                        </TouchableOpacity>
+                    ) : null}
+                    {onPerfil ? (
+                        <TouchableOpacity onPress={onPerfil} style={h.perfil} accessibilityLabel="Mi perfil" accessibilityRole="button">
+                            <Ionicons name="person" size={22} color="#FFFFFF" />
+                        </TouchableOpacity>
+                    ) : null}
+                </View>
             ) : null}
 
             <View style={h.contenido}>
@@ -214,8 +225,20 @@ const h = StyleSheet.create({
         ...Platform.select({ web: { cursor: 'pointer', boxShadow: '0 8px 24px rgba(0,0,0,0.3)' } as any }),
     },
     botonTexto: { fontSize: T.fuente.boton, fontWeight: '800', color: T.primarioOscuro },
+    accionesTop: {
+        position: 'absolute', top: 16, right: 16, zIndex: 2,
+        flexDirection: 'row', alignItems: 'center', gap: 10,
+    },
+    botonSalir: {
+        flexDirection: 'row', alignItems: 'center', gap: 6,
+        backgroundColor: '#B91C1C',
+        borderWidth: 1.5, borderColor: '#FECACA',
+        paddingHorizontal: 16, height: 48, borderRadius: 24,
+        ...Platform.select({ web: { cursor: 'pointer' as any } }),
+    },
+    botonSalirTxt: { color: '#FFFFFF', fontSize: 16, fontWeight: '800' },
     perfil: {
-        position: 'absolute', top: 16, right: 16, width: 48, height: 48, borderRadius: 24, zIndex: 2,
+        width: 46, height: 46, borderRadius: 23,
         alignItems: 'center', justifyContent: 'center',
         backgroundColor: 'rgba(255,255,255,0.18)', borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.5)',
     },

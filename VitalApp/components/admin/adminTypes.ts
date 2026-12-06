@@ -3,8 +3,22 @@ import { Platform, Linking, useWindowDimensions } from 'react-native';
 export type Seccion = 'videos' | 'rutinas' | 'usuarios';
 export type FiltroVideos = 'todos' | 'revisar' | 'publicados';
 export type FiltroRutinas = 'todas' | 'publicadas' | 'borradores';
-export type FiltroUsuarios = 'todos' | 'usuario' | 'cuidador' | 'admin' | 'inactivos';
+export type FiltroUsuarios = 'todos' | 'usuario' | 'cuidador' | 'admin' | 'inactivos' | 'vinculados';
 export type ModoVista = 'tarjetas' | 'tabla';
+
+export interface VinculoAdmin {
+  id_vinculo: number;
+  id_adulto: number;
+  id_cuidador: number | null;
+  estado: 'pendiente' | 'autorizado' | 'rechazado' | 'revocado';
+  fecha_creacion: string;
+  fecha_autorizacion: string | null;
+  fecha_revocacion: string | null;
+  nombre_adulto: string;
+  email_adulto: string;
+  nombre_cuidador: string | null;
+  email_cuidador: string | null;
+}
 
 export interface EjercicioRutina {
   id_video: number;
@@ -163,6 +177,84 @@ export const inicialesDe = (nombre: string): string => {
   if (partes.length === 1) return partes[0].slice(0, 2).toUpperCase();
   return `${partes[0][0]}${partes[1][0]}`.toUpperCase();
 };
+
+// Detecta registros AES-256-GCM antiguos (iv:authTag:cipher) que no pudieron descifrarse con la clave actual
+const PATRON_CIFRADO = /^[0-9a-f]{24}:[0-9a-f]{32}:[0-9a-f]+$/i;
+
+export function limpiarTextoClinico(texto?: string | null): {
+  texto: string;
+  cifrado: boolean;
+} {
+  const limpio = (texto || '').trim();
+  if (!limpio) return { texto: '', cifrado: false };
+  if (PATRON_CIFRADO.test(limpio)) {
+    return { texto: 'Dato clínico cifrado (clave previa)', cifrado: true };
+  }
+  return { texto: limpio, cifrado: false };
+}
+
+export function construirMapaVinculos(vinculos: VinculoAdmin[]): Map<number, VinculoAdmin[]> {
+  const mapa = new Map<number, VinculoAdmin[]>();
+  const agregar = (id: number | null, v: VinculoAdmin) => {
+    if (!id) return;
+    const prev = mapa.get(id);
+    if (prev) prev.push(v);
+    else mapa.set(id, [v]);
+  };
+  vinculos.forEach((v) => {
+    agregar(v.id_adulto, v);
+    if (v.id_cuidador && v.id_cuidador !== v.id_adulto) {
+      agregar(v.id_cuidador, v);
+    }
+  });
+  return mapa;
+}
+
+export function contraparteDeVinculo(
+  v: VinculoAdmin,
+  idUsuario: number
+): { rolContraparte: 'Cuidador' | 'Adulto mayor'; nombre: string; email: string } {
+  const esAdulto = v.id_adulto === idUsuario;
+  return {
+    rolContraparte: esAdulto ? 'Cuidador' : 'Adulto mayor',
+    nombre: (esAdulto ? v.nombre_cuidador : v.nombre_adulto) || 'Sin asignar',
+    email: (esAdulto ? v.email_cuidador : v.email_adulto) || '',
+  };
+}
+
+export function resumenVinculosUsuario(
+  u: Usuario,
+  vinculos: VinculoAdmin[]
+): {
+  autorizados: VinculoAdmin[];
+  pendientes: VinculoAdmin[];
+  textoCorto: string;
+  hayPendientes: boolean;
+} {
+  const autorizados = vinculos.filter((v) => v.estado === 'autorizado');
+  const pendientes = vinculos.filter((v) => v.estado === 'pendiente');
+  const vigentes = [...autorizados, ...pendientes];
+
+  if (vigentes.length === 0) {
+    return {
+      autorizados,
+      pendientes,
+      textoCorto: u.rol === 'admin' ? '' : 'Sin vínculos',
+      hayPendientes: false,
+    };
+  }
+
+  const primero = contraparteDeVinculo(vigentes[0], u.id_usuario);
+  const prefijo = u.rol === 'cuidador' ? 'Cuida a' : 'Cuidador';
+  const extra = vigentes.length > 1 ? ` (+${vigentes.length - 1})` : '';
+  const etiquetaEstado = autorizados.length === 0 && pendientes.length > 0 ? ' (pend.)' : '';
+  return {
+    autorizados,
+    pendientes,
+    textoCorto: `${prefijo}: ${primero.nombre}${extra}${etiquetaEstado}`,
+    hayPendientes: pendientes.length > 0,
+  };
+}
 
 export function useAdminDisposicion() {
   const { width, height } = useWindowDimensions();

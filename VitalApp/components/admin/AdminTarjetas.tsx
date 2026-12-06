@@ -16,6 +16,7 @@ import {
   type Video,
   type Rutina,
   type Usuario,
+  type VinculoAdmin,
   type AdminTema,
   type Seccion,
   estaPublicado,
@@ -23,6 +24,9 @@ import {
   miniaturaDeVideo,
   iconoDeCategoria,
   inicialesDe,
+  limpiarTextoClinico,
+  contraparteDeVinculo,
+  resumenVinculosUsuario,
   NOMBRE_NIVEL,
   WEB_POINTER,
 } from './adminTypes';
@@ -185,52 +189,60 @@ export function TarjetaKpi({
         WEB_POINTER,
       ]}
     >
-      <View style={styles.kpiTop}>
-        <LinearGradient
-          colors={gradiente}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.kpiIconBox}
-        >
-          <Ionicons name={icono} size={20} color="#FFFFFF" />
-        </LinearGradient>
+      <LinearGradient
+        colors={gradiente}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 0 }}
+        style={[styles.kpiTopBar, { opacity: activo ? 1 : 0.72 }]}
+      />
+      <View style={styles.kpiCardInner}>
+        <View style={styles.kpiTop}>
+          <LinearGradient
+            colors={gradiente}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.kpiIconBox}
+          >
+            <Ionicons name={icono} size={20} color="#FFFFFF" />
+          </LinearGradient>
 
-        <View style={styles.kpiBadgesRight}>
-          <View style={[styles.kpiPill, { backgroundColor: alerta ? t.avisoSuave : colorSuave }]}>
-            {alerta && <View style={[styles.dot, { backgroundColor: t.aviso }]} />}
-            <Text style={[styles.kpiPillTxt, { color: alerta ? t.avisoTexto : colorTexto }]}>
-              {badgeTexto}
-            </Text>
+          <View style={styles.kpiBadgesRight}>
+            <View style={[styles.kpiPill, { backgroundColor: alerta ? t.avisoSuave : colorSuave }]}>
+              {alerta && <View style={[styles.dot, { backgroundColor: t.aviso }]} />}
+              <Text style={[styles.kpiPillTxt, { color: alerta ? t.avisoTexto : colorTexto }]}>
+                {badgeTexto}
+              </Text>
+            </View>
           </View>
         </View>
-      </View>
 
-      <View style={styles.kpiBody}>
-        <Text style={[styles.kpiNumero, { color: t.texto }]}>{cifra}</Text>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={[styles.kpiTitulo, { color: t.textoSecundario }]} numberOfLines={1}>
-            {titulo}
-          </Text>
-          {subtituloCifra ? (
-            <Text style={[styles.kpiSubCifra, { color: t.textoTenue }]} numberOfLines={1}>
-              {subtituloCifra}
+        <View style={styles.kpiBody}>
+          <Text style={[styles.kpiNumero, { color: t.texto }]}>{cifra}</Text>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={[styles.kpiTitulo, { color: t.textoSecundario }]} numberOfLines={1}>
+              {titulo}
             </Text>
-          ) : null}
+            {subtituloCifra ? (
+              <Text style={[styles.kpiSubCifra, { color: t.textoTenue }]} numberOfLines={1}>
+                {subtituloCifra}
+              </Text>
+            ) : null}
+          </View>
         </View>
-      </View>
 
-      <View style={styles.kpiProgressWrap}>
-        <View style={[styles.kpiProgressTrack, { backgroundColor: t.superficieSutil }]}>
-          <View
-            style={[
-              styles.kpiProgressFill,
-              { width: `${porcentaje}%` as DimensionValue, backgroundColor: colorAcento },
-            ]}
-          />
+        <View style={styles.kpiProgressWrap}>
+          <View style={[styles.kpiProgressTrack, { backgroundColor: t.superficieSutil }]}>
+            <View
+              style={[
+                styles.kpiProgressFill,
+                { width: `${porcentaje}%` as DimensionValue, backgroundColor: colorAcento },
+              ]}
+            />
+          </View>
+          <Text style={[styles.kpiDetalle, { color: t.textoTenue }]} numberOfLines={1}>
+            {detalle}
+          </Text>
         </View>
-        <Text style={[styles.kpiDetalle, { color: t.textoTenue }]} numberOfLines={1}>
-          {detalle}
-        </Text>
       </View>
     </Pressable>
   );
@@ -382,19 +394,20 @@ export function TarjetaVideo({
             <Text style={[styles.miniPillTxt, { color: dif.txt }]}>{dif.label}</Text>
           </View>
           <View style={[styles.miniPill, { backgroundColor: t.primarioSuave }]}>
+            <Ionicons name="speedometer-outline" size={13} color={t.primarioTexto} />
             <Text style={[styles.miniPillTxt, { color: t.primarioTexto }]}>
               Nivel {v.nivel_funcional ?? 1}
             </Text>
           </View>
-          <View style={[styles.miniPill, { backgroundColor: t.superficieSutil }]}>
-            <Ionicons name="flame-outline" size={13} color={t.textoSecundario} />
-            <Text style={[styles.miniPillTxt, { color: t.textoSecundario }]}>
+          <View style={[styles.miniPill, { backgroundColor: t.naranjaSuave }]}>
+            <Ionicons name="flame-outline" size={13} color={t.naranjaTexto} />
+            <Text style={[styles.miniPillTxt, { color: t.naranjaTexto }]}>
               {v.calorias_estimadas ?? '—'} kcal
             </Text>
           </View>
-          <View style={[styles.miniPill, { backgroundColor: t.superficieSutil }]}>
-            <Ionicons name="person-outline" size={13} color={t.textoSecundario} />
-            <Text style={[styles.miniPillTxt, { color: t.textoSecundario }]}>
+          <View style={[styles.miniPill, { backgroundColor: t.clinicoSuave }]}>
+            <Ionicons name="person-outline" size={13} color={t.clinicoTexto} />
+            <Text style={[styles.miniPillTxt, { color: t.clinicoTexto }]}>
               {v.edad_minima}–{v.edad_maxima}a
             </Text>
           </View>
@@ -460,7 +473,6 @@ export function TarjetaRutina({
     <View
       style={[
         styles.cardBase,
-        styles.cardPadded,
         {
           backgroundColor: t.superficie,
           borderColor: pendientes > 0 ? t.aviso : t.borde,
@@ -470,100 +482,120 @@ export function TarjetaRutina({
         style,
       ]}
     >
-      <View style={styles.rutinaTop}>
-        <LinearGradient
-          colors={t.naranjaGradiente}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.rutinaIcono}
-        >
-          <Ionicons name={iconoDeCategoria(r.categoria)} size={20} color="#FFFFFF" />
-        </LinearGradient>
+      <LinearGradient
+        colors={t.naranjaGradiente}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 0 }}
+        style={styles.cardAccentBar}
+      />
 
-        <View style={{ flex: 1, minWidth: 120, gap: 2 }}>
-          <Text style={[styles.cardTitle, { color: t.texto }]} numberOfLines={1}>
-            {r.titulo}
-          </Text>
-          <Text style={[styles.footerMetaTxt, { color: t.textoSecundario }]} numberOfLines={1}>
-            {r.categoria} · {NOMBRE_NIVEL[r.nivel_funcional] || `Nivel ${r.nivel_funcional}`}
-            {duracionTotal > 0 ? ` · ~${duracionTotal} min` : ''}
-          </Text>
-        </View>
-
-        <View
-          style={[
-            styles.miniPill,
-            { backgroundColor: r.activo ? t.exitoSuave : t.avisoSuave },
-          ]}
-        >
-          <View style={[styles.dot, { backgroundColor: r.activo ? t.exito : t.aviso }]} />
-          <Text style={[styles.miniPillTxt, { color: r.activo ? t.exitoTexto : t.avisoTexto }]}>
-            {r.activo ? 'Publicada' : 'Borrador'}
-          </Text>
-        </View>
-      </View>
-
-      {r.descripcion ? (
-        <Text style={[styles.cardDesc, { color: t.textoSecundario }]} numberOfLines={2}>
-          {r.descripcion}
-        </Text>
-      ) : null}
-
-      <View style={[styles.timelineBox, { backgroundColor: t.superficieSutil, borderColor: t.borde }]}>
-        {visibles.map((e, i) => {
-          const ok = estaPublicado(e);
-          const ultimo = i === visibles.length - 1;
-          return (
-            <View key={`${e.id_video}-${i}`} style={styles.timelineRow}>
-              <View style={styles.timelineRail}>
-                <View style={[styles.stepDot, { backgroundColor: ok ? t.exito : t.aviso }]}>
-                  <Text style={styles.stepDotTxt}>{i + 1}</Text>
-                </View>
-                {!ultimo && <View style={[styles.stepLine, { backgroundColor: t.bordeFuerte }]} />}
-              </View>
-              <Text style={[styles.timelineTxt, { color: t.texto }]} numberOfLines={1}>
-                {e.nombre_video}
-              </Text>
-              <View style={[styles.nivelTag, { backgroundColor: t.superficie }]}>
-                <Text style={[styles.nivelTagTxt, { color: t.textoSecundario }]}>
-                  N{e.nivel_funcional}
-                </Text>
-              </View>
-            </View>
-          );
-        })}
-
-        {r.ejercicios.length > 4 && (
-          <Pressable
-            onPress={() => setExpandida((v) => !v)}
-            style={[styles.verMasBtn, WEB_POINTER]}
+      <View
+        style={[
+          styles.userHeaderBand,
+          { backgroundColor: t.naranjaSuave, borderBottomColor: t.borde },
+        ]}
+      >
+        <View style={styles.rutinaTop}>
+          <LinearGradient
+            colors={t.naranjaGradiente}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.rutinaIcono}
           >
-            <Text style={[styles.verMasTxt, { color: t.primarioTexto }]}>
-              {expandida ? 'Mostrar menos' : `Ver ${ocultos} ejercicio(s) más`}
+            <Ionicons name={iconoDeCategoria(r.categoria)} size={20} color="#FFFFFF" />
+          </LinearGradient>
+
+          <View style={{ flex: 1, minWidth: 110, gap: 2 }}>
+            <Text style={[styles.cardTitle, { color: t.texto }]} numberOfLines={1}>
+              {r.titulo}
             </Text>
-            <Ionicons
-              name={expandida ? 'chevron-up' : 'chevron-down'}
-              size={14}
-              color={t.primarioTexto}
-            />
-          </Pressable>
-        )}
+            <Text style={[styles.footerMetaTxt, { color: t.textoSecundario }]} numberOfLines={1}>
+              {r.categoria} · {NOMBRE_NIVEL[r.nivel_funcional] || `Nivel ${r.nivel_funcional}`}
+              {duracionTotal > 0 ? ` · ~${duracionTotal} min` : ''}
+            </Text>
+          </View>
+
+          <View
+            style={[
+              styles.miniPill,
+              {
+                backgroundColor: t.superficie,
+                borderWidth: 1,
+                borderColor: r.activo ? t.exito : t.aviso,
+              },
+            ]}
+          >
+            <View style={[styles.dot, { backgroundColor: r.activo ? t.exito : t.aviso }]} />
+            <Text style={[styles.miniPillTxt, { color: r.activo ? t.exitoTexto : t.avisoTexto }]}>
+              {r.activo ? 'Publicada' : 'Borrador'}
+            </Text>
+          </View>
+        </View>
       </View>
 
-      {pendientes > 0 ? (
-        <View style={[styles.infoLine, { backgroundColor: t.avisoSuave }]}>
-          <Ionicons name="alert-circle" size={15} color={t.avisoTexto} />
-          <Text style={[styles.infoLineTxt, { color: t.avisoTexto }]}>
-            {pendientes} ejercicio(s) sin publicar en esta rutina
+      <View style={styles.cardPadded}>
+        {r.descripcion ? (
+          <Text style={[styles.cardDesc, { color: t.textoSecundario }]} numberOfLines={2}>
+            {r.descripcion}
           </Text>
-        </View>
-      ) : null}
+        ) : null}
 
-      <View style={[styles.cardFooter, { borderTopColor: t.borde }]}>
-        <Text style={[styles.footerMetaTxt, { color: t.textoTenue }]}>
-          {r.ejercicios.length} {r.ejercicios.length === 1 ? 'ejercicio' : 'ejercicios'}
-        </Text>
-        <BotonesAccionCompactos t={t} onEditar={onEditar} onEliminar={onEliminar} />
+        <View style={[styles.timelineBox, { backgroundColor: t.superficieSutil, borderColor: t.borde }]}>
+          {visibles.map((e, i) => {
+            const ok = estaPublicado(e);
+            const ultimo = i === visibles.length - 1;
+            return (
+              <View key={`${e.id_video}-${i}`} style={styles.timelineRow}>
+                <View style={styles.timelineRail}>
+                  <View style={[styles.stepDot, { backgroundColor: ok ? t.exito : t.aviso }]}>
+                    <Text style={styles.stepDotTxt}>{i + 1}</Text>
+                  </View>
+                  {!ultimo && <View style={[styles.stepLine, { backgroundColor: t.bordeFuerte }]} />}
+                </View>
+                <Text style={[styles.timelineTxt, { color: t.texto }]} numberOfLines={1}>
+                  {e.nombre_video}
+                </Text>
+                <View style={[styles.nivelTag, { backgroundColor: t.superficie }]}>
+                  <Text style={[styles.nivelTagTxt, { color: t.textoSecundario }]}>
+                    N{e.nivel_funcional}
+                  </Text>
+                </View>
+              </View>
+            );
+          })}
+
+          {r.ejercicios.length > 4 && (
+            <Pressable
+              onPress={() => setExpandida((v) => !v)}
+              style={[styles.verMasBtn, WEB_POINTER]}
+            >
+              <Text style={[styles.verMasTxt, { color: t.primarioTexto }]}>
+                {expandida ? 'Mostrar menos' : `Ver ${ocultos} ejercicio(s) más`}
+              </Text>
+              <Ionicons
+                name={expandida ? 'chevron-up' : 'chevron-down'}
+                size={14}
+                color={t.primarioTexto}
+              />
+            </Pressable>
+          )}
+        </View>
+
+        {pendientes > 0 ? (
+          <View style={[styles.infoLine, { backgroundColor: t.avisoSuave }]}>
+            <Ionicons name="alert-circle" size={15} color={t.avisoTexto} />
+            <Text style={[styles.infoLineTxt, { color: t.avisoTexto }]}>
+              {pendientes} ejercicio(s) sin publicar en esta rutina
+            </Text>
+          </View>
+        ) : null}
+
+        <View style={[styles.cardFooter, { borderTopColor: t.borde }]}>
+          <Text style={[styles.footerMetaTxt, { color: t.textoTenue }]}>
+            {r.ejercicios.length} {r.ejercicios.length === 1 ? 'ejercicio' : 'ejercicios'}
+          </Text>
+          <BotonesAccionCompactos t={t} onEditar={onEditar} onEliminar={onEliminar} />
+        </View>
       </View>
     </View>
   );
@@ -574,12 +606,14 @@ export function TarjetaRutina({
 export function TarjetaUsuario({
   t,
   usuario: u,
+  vinculos = [],
   onEditar,
   onEliminar,
   style,
 }: {
   t: AdminTema;
   usuario: Usuario;
+  vinculos?: VinculoAdmin[];
   onEditar: () => void;
   onEliminar: () => void;
   style?: StyleProp<ViewStyle>;
@@ -617,12 +651,18 @@ export function TarjetaUsuario({
     },
   };
   const rInfo = rolEstilos[u.rol] ?? rolEstilos.usuario;
+  const resumenVinculos = resumenVinculosUsuario(u, vinculos);
+  const vinculosVisibles = [...resumenVinculos.autorizados, ...resumenVinculos.pendientes];
+  const condMedica = limpiarTextoClinico(u.condiciones_medicas);
+  const restFisica = limpiarTextoClinico(u.restricciones);
+  const actividadTexto = u.nivel_actividad
+    ? u.nivel_actividad.charAt(0).toUpperCase() + u.nivel_actividad.slice(1)
+    : '—';
 
   return (
     <View
       style={[
         styles.cardBase,
-        styles.cardPadded,
         {
           backgroundColor: t.superficie,
           borderColor: u.cuenta_activa ? t.borde : t.peligro,
@@ -632,104 +672,282 @@ export function TarjetaUsuario({
         style,
       ]}
     >
-      <View style={styles.rutinaTop}>
-        <View style={{ position: 'relative' }}>
-          <LinearGradient
-            colors={rInfo.gradiente}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.userAvatar}
-          >
-            <Text style={styles.userAvatarTxt}>{inicialesDe(u.nombre)}</Text>
-          </LinearGradient>
+      {/* Barra superior de rol */}
+      <LinearGradient
+        colors={rInfo.gradiente}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 0 }}
+        style={styles.cardAccentBar}
+      />
+
+      {/* Cabecera con fondo tintado según rol */}
+      <View
+        style={[
+          styles.userHeaderBand,
+          { backgroundColor: rInfo.bg, borderBottomColor: t.borde },
+        ]}
+      >
+        <View style={styles.rutinaTop}>
+          <View style={{ position: 'relative' }}>
+            <LinearGradient
+              colors={rInfo.gradiente}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.userAvatar}
+            >
+              <Text style={styles.userAvatarTxt}>{inicialesDe(u.nombre)}</Text>
+            </LinearGradient>
+            <View
+              style={[
+                styles.onlineDot,
+                {
+                  backgroundColor: u.cuenta_activa ? t.exito : t.peligro,
+                  borderColor: t.superficie,
+                },
+              ]}
+            />
+          </View>
+
+          <View style={{ flex: 1, minWidth: 110, gap: 2 }}>
+            <Text style={[styles.cardTitle, { color: t.texto }]} numberOfLines={1}>
+              {u.nombre}
+            </Text>
+            <Text style={[styles.footerMetaTxt, { color: t.textoSecundario }]} numberOfLines={1}>
+              {u.email}
+            </Text>
+          </View>
+
           <View
             style={[
-              styles.onlineDot,
+              styles.miniPill,
               {
-                backgroundColor: u.cuenta_activa ? t.exito : t.peligro,
-                borderColor: t.superficie,
+                backgroundColor: t.superficie,
+                borderWidth: 1,
+                borderColor: t.borde,
               },
             ]}
-          />
-        </View>
-
-        <View style={{ flex: 1, minWidth: 130, gap: 2 }}>
-          <Text style={[styles.cardTitle, { color: t.texto }]} numberOfLines={1}>
-            {u.nombre}
-          </Text>
-          <Text style={[styles.footerMetaTxt, { color: t.textoSecundario }]} numberOfLines={1}>
-            {u.email}
-          </Text>
-        </View>
-
-        <View style={[styles.miniPill, { backgroundColor: rInfo.bg }]}>
-          <Ionicons name={rInfo.icono} size={13} color={rInfo.txt} />
-          <Text style={[styles.miniPillTxt, { color: rInfo.txt }]}>{rInfo.label}</Text>
+          >
+            <Ionicons name={rInfo.icono} size={13} color={rInfo.txt} />
+            <Text style={[styles.miniPillTxt, { color: rInfo.txt }]}>{rInfo.label}</Text>
+          </View>
         </View>
       </View>
 
-      <View style={[styles.statsStrip, { backgroundColor: t.superficieSutil, borderColor: t.borde }]}>
-        <View style={styles.statCol}>
-          <Text style={[styles.statLabel, { color: t.textoTenue }]}>Edad</Text>
-          <Text style={[styles.statVal, { color: t.texto }]}>{u.edad ?? '—'} años</Text>
-        </View>
-        <View style={[styles.statDiv, { backgroundColor: t.borde }]} />
-        <View style={styles.statCol}>
-          <Text style={[styles.statLabel, { color: t.textoTenue }]}>Peso</Text>
-          <Text style={[styles.statVal, { color: t.texto }]}>
-            {u.peso ? `${u.peso} kg` : '—'}
-          </Text>
-        </View>
-        <View style={[styles.statDiv, { backgroundColor: t.borde }]} />
-        <View style={styles.statCol}>
-          <Text style={[styles.statLabel, { color: t.textoTenue }]}>Actividad</Text>
-          <Text style={[styles.statVal, { color: t.texto }]} numberOfLines={1}>
-            {u.nivel_actividad
-              ? u.nivel_actividad.charAt(0).toUpperCase() + u.nivel_actividad.slice(1)
-              : '—'}
-          </Text>
-        </View>
-      </View>
-
-      {(u.condiciones_medicas || u.restricciones) ? (
-        <View style={{ gap: 6 }}>
-          {u.condiciones_medicas ? (
-            <View style={[styles.infoLine, { backgroundColor: t.clinicoSuave }]}>
-              <Ionicons name="medkit-outline" size={14} color={t.clinicoTexto} />
-              <Text style={[styles.infoLineTxt, { color: t.clinicoTexto }]} numberOfLines={2}>
-                {u.condiciones_medicas}
-              </Text>
-            </View>
-          ) : null}
-          {u.restricciones ? (
-            <View style={[styles.infoLine, { backgroundColor: t.avisoSuave }]}>
-              <Ionicons name="alert-circle-outline" size={14} color={t.avisoTexto} />
-              <Text style={[styles.infoLineTxt, { color: t.avisoTexto }]} numberOfLines={2}>
-                Restricciones: {u.restricciones}
-              </Text>
-            </View>
-          ) : null}
-        </View>
-      ) : null}
-
-      <View style={[styles.cardFooter, { borderTopColor: t.borde }]}>
-        <View
-          style={[
-            styles.miniPill,
-            { backgroundColor: u.cuenta_activa ? t.exitoSuave : t.peligroSuave },
-          ]}
-        >
-          <View style={[styles.dot, { backgroundColor: u.cuenta_activa ? t.exito : t.peligro }]} />
-          <Text
+      <View style={styles.cardPadded}>
+        {/* 3 bloques métricos con icono */}
+        <View style={styles.metricTilesRow}>
+          <View
             style={[
-              styles.miniPillTxt,
-              { color: u.cuenta_activa ? t.exitoTexto : t.peligroTexto },
+              styles.metricTile,
+              { backgroundColor: t.superficieSutil, borderColor: t.borde },
             ]}
           >
-            {u.cuenta_activa ? 'Activa' : 'Inactiva'}
-          </Text>
+            <View style={[styles.metricIconDot, { backgroundColor: t.primarioSuave }]}>
+              <Ionicons name="calendar-outline" size={13} color={t.primarioTexto} />
+            </View>
+            <Text style={[styles.statLabel, { color: t.textoTenue }]}>Edad</Text>
+            <Text style={[styles.statVal, { color: t.texto }]} numberOfLines={1}>
+              {u.edad ?? '—'} años
+            </Text>
+          </View>
+
+          <View
+            style={[
+              styles.metricTile,
+              { backgroundColor: t.superficieSutil, borderColor: t.borde },
+            ]}
+          >
+            <View style={[styles.metricIconDot, { backgroundColor: t.clinicoSuave }]}>
+              <Ionicons name="fitness-outline" size={13} color={t.clinicoTexto} />
+            </View>
+            <Text style={[styles.statLabel, { color: t.textoTenue }]}>Peso</Text>
+            <Text style={[styles.statVal, { color: t.texto }]} numberOfLines={1}>
+              {u.peso ? `${u.peso} kg` : '—'}
+            </Text>
+          </View>
+
+          <View
+            style={[
+              styles.metricTile,
+              { backgroundColor: t.superficieSutil, borderColor: t.borde },
+            ]}
+          >
+            <View style={[styles.metricIconDot, { backgroundColor: t.moradoSuave }]}>
+              <Ionicons name="walk-outline" size={13} color={t.moradoTexto} />
+            </View>
+            <Text style={[styles.statLabel, { color: t.textoTenue }]}>Actividad</Text>
+            <Text style={[styles.statVal, { color: t.texto }]} numberOfLines={1}>
+              {actividadTexto}
+            </Text>
+          </View>
         </View>
-        <BotonesAccionCompactos t={t} onEditar={onEditar} onEliminar={onEliminar} />
+
+        {/* Información clínica (oculta hash AES si existe clave previa) */}
+        {(condMedica.texto || restFisica.texto) ? (
+          <View style={{ gap: 6 }}>
+            {condMedica.texto ? (
+              <View
+                style={[
+                  styles.infoLine,
+                  {
+                    backgroundColor: condMedica.cifrado ? t.superficieSutil : t.clinicoSuave,
+                    borderWidth: condMedica.cifrado ? 1 : 0,
+                    borderColor: t.borde,
+                  },
+                ]}
+              >
+                <Ionicons
+                  name={condMedica.cifrado ? 'lock-closed-outline' : 'medkit-outline'}
+                  size={14}
+                  color={condMedica.cifrado ? t.textoTenue : t.clinicoTexto}
+                />
+                <Text
+                  style={[
+                    styles.infoLineTxt,
+                    { color: condMedica.cifrado ? t.textoTenue : t.clinicoTexto },
+                  ]}
+                  numberOfLines={2}
+                >
+                  {condMedica.texto}
+                </Text>
+              </View>
+            ) : null}
+            {restFisica.texto ? (
+              <View
+                style={[
+                  styles.infoLine,
+                  {
+                    backgroundColor: restFisica.cifrado ? t.superficieSutil : t.avisoSuave,
+                    borderWidth: restFisica.cifrado ? 1 : 0,
+                    borderColor: t.borde,
+                  },
+                ]}
+              >
+                <Ionicons
+                  name={restFisica.cifrado ? 'lock-closed-outline' : 'alert-circle-outline'}
+                  size={14}
+                  color={restFisica.cifrado ? t.textoTenue : t.avisoTexto}
+                />
+                <Text
+                  style={[
+                    styles.infoLineTxt,
+                    { color: restFisica.cifrado ? t.textoTenue : t.avisoTexto },
+                  ]}
+                  numberOfLines={2}
+                >
+                  {restFisica.cifrado ? restFisica.texto : `Restricciones: ${restFisica.texto}`}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+
+        {/* Red de cuidado con avatar chips */}
+        {u.rol !== 'admin' && (
+          <View
+            style={[
+              styles.vinculosBox,
+              { backgroundColor: t.superficieSutil, borderColor: t.borde },
+            ]}
+          >
+            <View style={styles.vinculosHeader}>
+              <Ionicons name="git-network-outline" size={14} color={t.moradoTexto} />
+              <Text style={[styles.vinculosTitulo, { color: t.textoSecundario }]}>
+                {u.rol === 'cuidador' ? 'Adultos a su cargo' : 'Red de cuidado'}
+              </Text>
+              <View
+                style={[
+                  styles.vinculoCountBadge,
+                  { backgroundColor: vinculosVisibles.length > 0 ? t.moradoSuave : t.superficie },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.vinculosConteo,
+                    { color: vinculosVisibles.length > 0 ? t.moradoTexto : t.textoTenue },
+                  ]}
+                >
+                  {vinculosVisibles.length}
+                </Text>
+              </View>
+            </View>
+            {vinculosVisibles.length === 0 ? (
+              <Text style={[styles.vinculoVacioTxt, { color: t.textoTenue }]}>
+                Sin vínculos activos registrados
+              </Text>
+            ) : (
+              <View style={{ gap: 6 }}>
+                {vinculosVisibles.slice(0, 3).map((v) => {
+                  const cp = contraparteDeVinculo(v, u.id_usuario);
+                  const esAutorizado = v.estado === 'autorizado';
+                  return (
+                    <View
+                      key={v.id_vinculo}
+                      style={[
+                        styles.vinculoChipCard,
+                        { backgroundColor: t.superficie, borderColor: t.borde },
+                      ]}
+                    >
+                      <LinearGradient
+                        colors={
+                          u.rol === 'cuidador'
+                            ? ['#10B981', '#059669']
+                            : t.moradoGradiente
+                        }
+                        style={styles.vinculoMiniAvatar}
+                      >
+                        <Text style={styles.vinculoMiniAvatarTxt}>{inicialesDe(cp.nombre)}</Text>
+                      </LinearGradient>
+                      <Text style={[styles.vinculoNombre, { color: t.texto }]} numberOfLines={1}>
+                        {cp.nombre}
+                      </Text>
+                      <View
+                        style={[
+                          styles.vinculoEstadoPill,
+                          { backgroundColor: esAutorizado ? t.exitoSuave : t.avisoSuave },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.vinculoEstadoTxt,
+                            { color: esAutorizado ? t.exitoTexto : t.avisoTexto },
+                          ]}
+                        >
+                          {esAutorizado ? 'Autorizado' : 'Pendiente'}
+                        </Text>
+                      </View>
+                    </View>
+                  );
+                })}
+                {vinculosVisibles.length > 3 && (
+                  <Text style={[styles.vinculoVacioTxt, { color: t.primarioTexto }]}>
+                    +{vinculosVisibles.length - 3} vínculo(s) más (ver en Editar)
+                  </Text>
+                )}
+              </View>
+            )}
+          </View>
+        )}
+
+        <View style={[styles.cardFooter, { borderTopColor: t.borde }]}>
+          <View
+            style={[
+              styles.miniPill,
+              { backgroundColor: u.cuenta_activa ? t.exitoSuave : t.peligroSuave },
+            ]}
+          >
+            <View style={[styles.dot, { backgroundColor: u.cuenta_activa ? t.exito : t.peligro }]} />
+            <Text
+              style={[
+                styles.miniPillTxt,
+                { color: u.cuenta_activa ? t.exitoTexto : t.peligroTexto },
+              ]}
+            >
+              {u.cuenta_activa ? 'Activa' : 'Inactiva'}
+            </Text>
+          </View>
+          <BotonesAccionCompactos t={t} onEditar={onEditar} onEliminar={onEliminar} />
+        </View>
       </View>
     </View>
   );
@@ -744,6 +962,7 @@ export function TablaAdmin({
   rutinas,
   usuarios,
   videosPorId,
+  vinculosPorUsuario,
   onEditarVideo,
   onEliminarVideo,
   onEditarRutina,
@@ -757,6 +976,7 @@ export function TablaAdmin({
   rutinas: Rutina[];
   usuarios: Usuario[];
   videosPorId: Map<number, Video>;
+  vinculosPorUsuario: Map<number, VinculoAdmin[]>;
   onEditarVideo: (v: Video) => void;
   onEliminarVideo: (v: Video) => void;
   onEditarRutina: (r: Rutina) => void;
@@ -1023,11 +1243,60 @@ export function TablaAdmin({
                     </View>
                   </View>
 
-                  <View style={{ flex: 1.1 }}>
+                  <View style={{ flex: 1.1, minWidth: 0 }}>
                     <Text style={[styles.tdTxt, { color: t.texto }]}>{etqRol}</Text>
-                    <Text style={[styles.tdSub, { color: t.textoTenue }]}>
-                      {u.nivel_actividad || '—'}
-                    </Text>
+                    {(() => {
+                      const res = resumenVinculosUsuario(u, vinculosPorUsuario.get(u.id_usuario) ?? []);
+                      const tiene = res.autorizados.length > 0 || res.pendientes.length > 0;
+                      if (!res.textoCorto) {
+                        return (
+                          <Text style={[styles.tdSub, { color: t.textoTenue }]} numberOfLines={1}>
+                            {u.nivel_actividad || '—'}
+                          </Text>
+                        );
+                      }
+                      return (
+                        <Pressable
+                          onPress={() => onEditarUsuario(u)}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Ver vínculos de ${u.nombre}`}
+                          style={[
+                            styles.tdVinculoRow,
+                            WEB_POINTER,
+                          ]}
+                        >
+                          {tiene && (
+                            <Ionicons
+                              name="git-network-outline"
+                              size={12}
+                              color={
+                                res.autorizados.length > 0
+                                  ? t.moradoTexto
+                                  : t.avisoTexto
+                              }
+                            />
+                          )}
+                          <Text
+                            style={[
+                              styles.tdSub,
+                              {
+                                marginTop: 0,
+                                color: !tiene
+                                  ? t.textoTenue
+                                  : res.autorizados.length > 0
+                                  ? t.moradoTexto
+                                  : t.avisoTexto,
+                                fontWeight: tiene ? '600' : '400',
+                                flexShrink: 1,
+                              },
+                            ]}
+                            numberOfLines={1}
+                          >
+                            {res.textoCorto}
+                          </Text>
+                        </Pressable>
+                      );
+                    })()}
                   </View>
 
                   <View style={{ flex: 1.2 }}>
@@ -1083,8 +1352,15 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     flexBasis: 200,
     borderRadius: 18,
-    padding: 18,
-    gap: 12,
+    overflow: 'hidden',
+  },
+  kpiTopBar: {
+    height: 3.5,
+    width: '100%',
+  },
+  kpiCardInner: {
+    padding: 17,
+    gap: 11,
   },
   kpiTop: {
     flexDirection: 'row',
@@ -1183,12 +1459,22 @@ const styles = StyleSheet.create({
 
   // Base cards
   cardBase: {
-    borderRadius: 18,
+    borderRadius: 20,
     overflow: 'hidden',
+  },
+  cardAccentBar: {
+    height: 4,
+    width: '100%',
+  },
+  userHeaderBand: {
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    borderBottomWidth: 1,
   },
   cardPadded: {
     padding: 16,
     gap: 12,
+    flexGrow: 1,
   },
   cardBody: {
     padding: 16,
@@ -1461,30 +1747,106 @@ const styles = StyleSheet.create({
     borderRadius: 7,
     borderWidth: 2,
   },
-  statsStrip: {
+  metricTilesRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    gap: 8,
+  },
+  metricTile: {
+    flex: 1,
+    minWidth: 0,
     borderRadius: 12,
     borderWidth: 1,
-    paddingVertical: 10,
-    paddingHorizontal: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+    gap: 3,
   },
-  statCol: {
-    flex: 1,
-    alignItems: 'center',
-    gap: 2,
-  },
-  statDiv: {
-    width: 1,
+  metricIconDot: {
+    width: 24,
     height: 24,
+    borderRadius: 7,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 2,
   },
   statLabel: {
-    fontSize: 11.5,
+    fontSize: 11,
     fontWeight: '600',
   },
   statVal: {
     fontSize: 13.5,
     fontWeight: '700',
+  },
+  vinculosBox: {
+    borderRadius: 14,
+    borderWidth: 1,
+    padding: 11,
+    gap: 8,
+  },
+  vinculosHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  vinculosTitulo: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  vinculoCountBadge: {
+    minWidth: 22,
+    height: 20,
+    borderRadius: 999,
+    paddingHorizontal: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  vinculosConteo: {
+    fontSize: 11.5,
+    fontWeight: '800',
+  },
+  vinculoVacioTxt: {
+    fontSize: 12,
+  },
+  vinculoChipCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  vinculoMiniAvatar: {
+    width: 24,
+    height: 24,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  vinculoMiniAvatarTxt: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  vinculoNombre: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  vinculoEstadoPill: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
+  },
+  vinculoEstadoTxt: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  tdVinculoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 2,
   },
 
   // Tabla

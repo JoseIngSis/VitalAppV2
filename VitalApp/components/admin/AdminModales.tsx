@@ -19,12 +19,14 @@ import {
   type Rutina,
   type FormRutina,
   type Usuario,
+  type VinculoAdmin,
   type AdminTema,
   CATEGORIAS,
   estaPublicado,
   abrirLink,
   extraerYoutubeId,
   miniaturaDeVideo,
+  contraparteDeVinculo,
   useAdminDisposicion,
   WEB_POINTER,
 } from './adminTypes';
@@ -35,18 +37,36 @@ function SeccionForm({
   t,
   titulo,
   icono,
+  acento,
+  acentoSuave,
   children,
 }: {
   t: AdminTema;
   titulo: string;
   icono: keyof typeof Ionicons.glyphMap;
+  acento?: string;
+  acentoSuave?: string;
   children: React.ReactNode;
 }) {
+  const color = acento ?? t.primarioTexto;
+  const fondoIcono = acentoSuave ?? t.primarioSuave;
   return (
-    <View style={[styles.seccionBox, { backgroundColor: t.superficieSutil, borderColor: t.borde }]}>
+    <View
+      style={[
+        styles.seccionBox,
+        {
+          backgroundColor: t.superficieSutil,
+          borderColor: t.borde,
+          borderLeftColor: color,
+          borderLeftWidth: 3.5,
+        },
+      ]}
+    >
       <View style={styles.seccionTituloRow}>
-        <Ionicons name={icono} size={16} color={t.primarioTexto} />
-        <Text style={[styles.seccionTituloTxt, { color: t.primarioTexto }]}>{titulo}</Text>
+        <View style={[styles.seccionIconPill, { backgroundColor: fondoIcono }]}>
+          <Ionicons name={icono} size={15} color={color} />
+        </View>
+        <Text style={[styles.seccionTituloTxt, { color }]}>{titulo}</Text>
       </View>
       <View style={{ gap: 12 }}>{children}</View>
     </View>
@@ -106,13 +126,16 @@ function SelectorForm({
   opciones,
   valor,
   onSelect,
+  colorActivo,
 }: {
   t: AdminTema;
   label: string;
   opciones: OpcionItem[];
   valor: string;
   onSelect: (v: string) => void;
+  colorActivo?: string;
 }) {
+  const acento = colorActivo ?? t.primario;
   return (
     <View style={styles.campoWrap}>
       <Text style={[styles.campoLabel, { color: t.textoSecundario }]}>{label}</Text>
@@ -128,8 +151,8 @@ function SelectorForm({
               style={({ pressed }) => [
                 styles.chip,
                 {
-                  borderColor: activo ? t.primario : t.bordeFuerte,
-                  backgroundColor: activo ? t.primario : t.superficie,
+                  borderColor: activo ? acento : t.bordeFuerte,
+                  backgroundColor: activo ? acento : t.superficie,
                 },
                 pressed && !activo && { backgroundColor: t.superficieHover },
                 WEB_POINTER,
@@ -206,6 +229,13 @@ function ModalForm({
           ]}
           accessibilityViewIsModal
         >
+          <LinearGradient
+            colors={gradiente}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={styles.modalTopBar}
+          />
+
           {esTelefono && (
             <View style={styles.sheetHandleWrap}>
               <View style={[styles.sheetHandle, { backgroundColor: t.bordeFuerte }]} />
@@ -217,6 +247,7 @@ function ModalForm({
             style={[
               styles.modalHeader,
               {
+                backgroundColor: t.superficieSutil,
                 borderBottomColor: t.borde,
                 paddingHorizontal: esTelefono ? 16 : 22,
                 paddingVertical: esTelefono ? 12 : 16,
@@ -355,8 +386,11 @@ export function ModalVideo({
   cargando: boolean;
 }) {
   const { esTelefono } = useAdminDisposicion();
-  const ytId = extraerYoutubeId(fVideo.link_video);
-  const previewUrl = miniaturaDeVideo(fVideo);
+  const ytId = extraerYoutubeId(fVideo.link_video ?? '');
+  const previewUrl = miniaturaDeVideo({
+    url_miniatura: fVideo.url_miniatura ?? '',
+    link_video: fVideo.link_video ?? '',
+  });
   const faltaFuenteParaPublicar =
     Boolean(fVideo.activo) && !(fVideo.fuente_documental || '').trim();
 
@@ -376,19 +410,25 @@ export function ModalVideo({
       onGuardar={onGuardar}
       cargando={cargando}
     >
-      <SeccionForm t={t} titulo="1. Información general" icono="document-text-outline">
+      <SeccionForm
+        t={t}
+        titulo="1. Información general"
+        icono="document-text-outline"
+        acento={t.primarioTexto}
+        acentoSuave={t.primarioSuave}
+      >
         <CampoForm
           t={t}
           label="Nombre del ejercicio *"
           placeholder="Ej. Elevación suave de rodillas sentado"
-          value={fVideo.nombre_video}
+          value={fVideo.nombre_video ?? ''}
           onChangeText={(v) => setFVideo((prev) => ({ ...prev, nombre_video: v }))}
         />
         <CampoForm
           t={t}
           label="Descripción"
           placeholder="Explica brevemente cómo realizar el ejercicio con seguridad..."
-          value={fVideo.descripcion}
+          value={fVideo.descripcion ?? ''}
           multiline
           onChangeText={(v) => setFVideo((prev) => ({ ...prev, descripcion: v }))}
         />
@@ -396,19 +436,26 @@ export function ModalVideo({
           t={t}
           label="Categoría *"
           opciones={CATEGORIAS}
-          valor={fVideo.categoria}
+          valor={fVideo.categoria ?? ''}
+          colorActivo={t.primario}
           onSelect={(v) => setFVideo((prev) => ({ ...prev, categoria: v }))}
         />
         <CampoForm
           t={t}
           label="Subcategoría"
           placeholder="Ej. Tren inferior, Equilibrio estático"
-          value={fVideo.subcategoria}
+          value={fVideo.subcategoria ?? ''}
           onChangeText={(v) => setFVideo((prev) => ({ ...prev, subcategoria: v }))}
         />
       </SeccionForm>
 
-      <SeccionForm t={t} titulo="2. Video, dificultad y duración" icono="play-circle-outline">
+      <SeccionForm
+        t={t}
+        titulo="2. Video, dificultad y duración"
+        icono="play-circle-outline"
+        acento={t.naranjaTexto}
+        acentoSuave={t.naranjaSuave}
+      >
         <SelectorForm
           t={t}
           label="Dificultad"
@@ -417,7 +464,8 @@ export function ModalVideo({
             { valor: 'media', etiqueta: 'Media' },
             { valor: 'alta', etiqueta: 'Alta' },
           ]}
-          valor={fVideo.dificultad}
+          valor={fVideo.dificultad ?? 'baja'}
+          colorActivo={t.naranja}
           onSelect={(v) => setFVideo((prev) => ({ ...prev, dificultad: v as any }))}
         />
         <SelectorForm
@@ -429,6 +477,7 @@ export function ModalVideo({
             { valor: '3', etiqueta: '3 · Activo' },
           ]}
           valor={(fVideo.nivel_funcional ?? 1).toString()}
+          colorActivo={t.naranja}
           onSelect={(v) => setFVideo((prev) => ({ ...prev, nivel_funcional: parseInt(v, 10) }))}
         />
 
@@ -467,7 +516,7 @@ export function ModalVideo({
           t={t}
           label="Link del video (YouTube)"
           placeholder="https://www.youtube.com/watch?v=..."
-          value={fVideo.link_video}
+          value={fVideo.link_video ?? ''}
           onChangeText={(v) => setFVideo((prev) => ({ ...prev, link_video: v }))}
         />
 
@@ -475,11 +524,11 @@ export function ModalVideo({
           t={t}
           label="URL miniatura"
           placeholder="https://img.youtube.com/vi/.../hqdefault.jpg"
-          value={fVideo.url_miniatura}
+          value={fVideo.url_miniatura ?? ''}
           onChangeText={(v) => setFVideo((prev) => ({ ...prev, url_miniatura: v }))}
         />
 
-        {ytId && !fVideo.url_miniatura.trim() ? (
+        {ytId && !(fVideo.url_miniatura || '').trim() ? (
           <Pressable
             onPress={() =>
               setFVideo((prev) => ({
@@ -528,7 +577,13 @@ export function ModalVideo({
         ) : null}
       </SeccionForm>
 
-      <SeccionForm t={t} titulo="3. Criterios clínicos y seguridad" icono="medkit-outline">
+      <SeccionForm
+        t={t}
+        titulo="3. Criterios clínicos y seguridad"
+        icono="medkit-outline"
+        acento={t.clinicoTexto}
+        acentoSuave={t.clinicoSuave}
+      >
         <View style={[styles.filaCampos, esTelefono && { flexDirection: 'column' }]}>
           <CampoForm
             t={t}
@@ -591,12 +646,19 @@ export function ModalVideo({
         />
       </SeccionForm>
 
-      <SeccionForm t={t} titulo="4. Estado de publicación" icono="eye-outline">
+      <SeccionForm
+        t={t}
+        titulo="4. Estado de publicación"
+        icono="eye-outline"
+        acento={t.exitoTexto}
+        acentoSuave={t.exitoSuave}
+      >
         <SelectorForm
           t={t}
           label="Visibilidad en la app"
           opciones={['Publicado', 'Borrador']}
           valor={fVideo.activo ? 'Publicado' : 'Borrador'}
+          colorActivo={fVideo.activo ? t.exito : t.aviso}
           onSelect={(v) => setFVideo((prev) => ({ ...prev, activo: v === 'Publicado' ? 1 : 0 }))}
         />
         {faltaFuenteParaPublicar ? (
@@ -675,19 +737,25 @@ export function ModalRutina({
       onGuardar={onGuardar}
       cargando={cargando}
     >
-      <SeccionForm t={t} titulo="1. Detalles de la rutina" icono="document-text-outline">
+      <SeccionForm
+        t={t}
+        titulo="1. Detalles de la rutina"
+        icono="document-text-outline"
+        acento={t.naranjaTexto}
+        acentoSuave={t.naranjaSuave}
+      >
         <CampoForm
           t={t}
           label="Título *"
           placeholder="Ej. Movilidad y equilibrio suave"
-          value={fRutina.titulo}
+          value={fRutina.titulo ?? ''}
           onChangeText={(v) => setFRutina((prev) => ({ ...prev, titulo: v }))}
         />
         <CampoForm
           t={t}
           label="Descripción"
           placeholder="Describe brevemente el objetivo de esta rutina..."
-          value={fRutina.descripcion}
+          value={fRutina.descripcion ?? ''}
           multiline
           onChangeText={(v) => setFRutina((prev) => ({ ...prev, descripcion: v }))}
         />
@@ -695,7 +763,8 @@ export function ModalRutina({
           t={t}
           label="Categoría principal (se usa para contraindicaciones médicas)"
           opciones={CATEGORIAS}
-          valor={fRutina.categoria}
+          valor={fRutina.categoria ?? 'Movilidad'}
+          colorActivo={t.naranja}
           onSelect={(v) => setFRutina((prev) => ({ ...prev, categoria: v }))}
         />
         <SelectorForm
@@ -703,6 +772,7 @@ export function ModalRutina({
           label="Estado"
           opciones={['Publicada', 'Borrador']}
           valor={fRutina.activo ? 'Publicada' : 'Borrador'}
+          colorActivo={fRutina.activo ? t.exito : t.aviso}
           onSelect={(v) => setFRutina((prev) => ({ ...prev, activo: v === 'Publicada' ? 1 : 0 }))}
         />
       </SeccionForm>
@@ -713,6 +783,8 @@ export function ModalRutina({
           duracionEstimada > 0 ? ` · ~${duracionEstimada} min` : ''
         }`}
         icono="reorder-three-outline"
+        acento={t.primarioTexto}
+        acentoSuave={t.primarioSuave}
       >
         <Text style={[styles.ayudaTxt, { color: t.textoSecundario }]}>
           El nivel funcional se calcula automáticamente según el ejercicio más exigente incluido.
@@ -874,6 +946,8 @@ export function ModalUsuario({
   usuarioEdit,
   fUsuario,
   setFUsuario,
+  vinculos = [],
+  onRevocarVinculo,
   onClose,
   onGuardar,
   cargando,
@@ -883,11 +957,22 @@ export function ModalUsuario({
   usuarioEdit: Usuario | null;
   fUsuario: Partial<Usuario>;
   setFUsuario: React.Dispatch<React.SetStateAction<Partial<Usuario>>>;
+  vinculos?: VinculoAdmin[];
+  onRevocarVinculo?: (v: VinculoAdmin) => void;
   onClose: () => void;
   onGuardar: () => void;
   cargando: boolean;
 }) {
   const { esTelefono } = useAdminDisposicion();
+  const estadoMapa: Record<
+    VinculoAdmin['estado'],
+    { bg: string; txt: string; label: string }
+  > = {
+    autorizado: { bg: t.exitoSuave, txt: t.exitoTexto, label: 'Autorizado' },
+    pendiente: { bg: t.avisoSuave, txt: t.avisoTexto, label: 'Pendiente' },
+    revocado: { bg: t.peligroSuave, txt: t.peligroTexto, label: 'Revocado' },
+    rechazado: { bg: t.superficie, txt: t.textoTenue, label: 'Rechazado' },
+  };
 
   return (
     <ModalForm
@@ -901,7 +986,13 @@ export function ModalUsuario({
       onGuardar={onGuardar}
       cargando={cargando}
     >
-      <SeccionForm t={t} titulo="1. Datos de cuenta" icono="id-card-outline">
+      <SeccionForm
+        t={t}
+        titulo="1. Datos de cuenta"
+        icono="id-card-outline"
+        acento={t.moradoTexto}
+        acentoSuave={t.moradoSuave}
+      >
         <CampoForm
           t={t}
           label="Nombre *"
@@ -924,7 +1015,13 @@ export function ModalUsuario({
         />
       </SeccionForm>
 
-      <SeccionForm t={t} titulo="2. Perfil físico" icono="fitness-outline">
+      <SeccionForm
+        t={t}
+        titulo="2. Perfil físico"
+        icono="fitness-outline"
+        acento={t.clinicoTexto}
+        acentoSuave={t.clinicoSuave}
+      >
         <View style={[styles.filaCampos, esTelefono && { flexDirection: 'column' }]}>
           <CampoForm
             t={t}
@@ -965,7 +1062,13 @@ export function ModalUsuario({
         />
       </SeccionForm>
 
-      <SeccionForm t={t} titulo="3. Permisos y estado de cuenta" icono="shield-checkmark-outline">
+      <SeccionForm
+        t={t}
+        titulo="3. Permisos y estado de cuenta"
+        icono="shield-checkmark-outline"
+        acento={t.primarioTexto}
+        acentoSuave={t.primarioSuave}
+      >
         <SelectorForm
           t={t}
           label="Rol"
@@ -975,6 +1078,7 @@ export function ModalUsuario({
             { valor: 'admin', etiqueta: 'Administrador' },
           ]}
           valor={fUsuario.rol ?? 'usuario'}
+          colorActivo={t.morado}
           onSelect={(v) => setFUsuario((prev) => ({ ...prev, rol: v as any }))}
         />
         <SelectorForm
@@ -985,11 +1089,18 @@ export function ModalUsuario({
             { valor: '0', etiqueta: 'Inactiva' },
           ]}
           valor={fUsuario.cuenta_activa?.toString() ?? '1'}
+          colorActivo={fUsuario.cuenta_activa ? t.exito : t.peligro}
           onSelect={(v) => setFUsuario((prev) => ({ ...prev, cuenta_activa: parseInt(v, 10) }))}
         />
       </SeccionForm>
 
-      <SeccionForm t={t} titulo="4. Información médica" icono="medkit-outline">
+      <SeccionForm
+        t={t}
+        titulo="4. Información médica"
+        icono="medkit-outline"
+        acento={t.avisoTexto}
+        acentoSuave={t.avisoSuave}
+      >
         <CampoForm
           t={t}
           label="Condiciones médicas"
@@ -1005,6 +1116,88 @@ export function ModalUsuario({
           onChangeText={(v) => setFUsuario((prev) => ({ ...prev, restricciones: v }))}
         />
       </SeccionForm>
+
+      {usuarioEdit && usuarioEdit.rol !== 'admin' && (
+        <SeccionForm
+          t={t}
+          titulo={`5. Vínculos cuidador – adulto mayor (${vinculos.length})`}
+          icono="git-network-outline"
+        >
+          <Text style={[styles.ayudaTxt, { color: t.textoSecundario }]}>
+            Por regla RN05, solo el adulto mayor puede autorizar vínculos nuevos desde su app; como administrador puedes auditarlos o revocarlos.
+          </Text>
+          {vinculos.length === 0 ? (
+            <View
+              style={[
+                styles.emptyBoxMini,
+                { backgroundColor: t.superficie, borderColor: t.borde },
+              ]}
+            >
+              <Ionicons name="people-outline" size={18} color={t.textoTenue} />
+              <Text style={[styles.ayudaTxt, { color: t.textoSecundario }]}>
+                Esta cuenta no tiene vínculos registrados.
+              </Text>
+            </View>
+          ) : (
+            <View style={{ gap: 8 }}>
+              {vinculos.map((v) => {
+                const cp = contraparteDeVinculo(v, usuarioEdit.id_usuario);
+                const est = estadoMapa[v.estado] ?? estadoMapa.pendiente;
+                const puedeRevocar =
+                  (v.estado === 'autorizado' || v.estado === 'pendiente') && !!onRevocarVinculo;
+                const fechaRef = v.fecha_autorizacion || v.fecha_creacion;
+                const fechaTxt = fechaRef
+                  ? new Date(fechaRef).toLocaleDateString('es-MX', {
+                      day: '2-digit',
+                      month: 'short',
+                      year: 'numeric',
+                    })
+                  : '';
+                return (
+                  <View
+                    key={v.id_vinculo}
+                    style={[
+                      styles.filaEditable,
+                      { backgroundColor: t.superficie, borderColor: t.borde },
+                    ]}
+                  >
+                    <View style={{ flex: 1, minWidth: 160, gap: 2 }}>
+                      <Text style={[styles.itemTitulo, { color: t.texto }]}>
+                        {cp.rolContraparte}: {cp.nombre}
+                      </Text>
+                      <Text style={[styles.itemSub, { color: t.textoTenue }]} numberOfLines={1}>
+                        {cp.email}
+                        {fechaTxt ? ` · ${fechaTxt}` : ''}
+                      </Text>
+                    </View>
+                    <View style={[styles.badgeMini, { backgroundColor: est.bg }]}>
+                      <Text style={[styles.badgeMiniTxt, { color: est.txt }]}>{est.label}</Text>
+                    </View>
+                    {puedeRevocar && (
+                      <Pressable
+                        onPress={() => onRevocarVinculo?.(v)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Revocar vínculo con ${cp.nombre}`}
+                        style={({ pressed }) => [
+                          styles.btnRevocar,
+                          { backgroundColor: t.peligroSuave },
+                          pressed && { opacity: 0.8 },
+                          WEB_POINTER,
+                        ]}
+                      >
+                        <Ionicons name="close-circle-outline" size={15} color={t.peligroTexto} />
+                        <Text style={[styles.btnRevocarTxt, { color: t.peligroTexto }]}>
+                          Revocar
+                        </Text>
+                      </Pressable>
+                    )}
+                  </View>
+                );
+              })}
+            </View>
+          )}
+        </SeccionForm>
+      )}
     </ModalForm>
   );
 }
@@ -1017,6 +1210,10 @@ const styles = StyleSheet.create({
     width: '100%',
     alignSelf: 'center',
     overflow: 'hidden',
+  },
+  modalTopBar: {
+    height: 4,
+    width: '100%',
   },
   modalCardDesktop: {
     borderRadius: 22,
@@ -1117,6 +1314,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+  },
+  seccionIconPill: {
+    width: 26,
+    height: 26,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   seccionTituloTxt: {
     fontSize: 13.5,
@@ -1275,6 +1479,18 @@ const styles = StyleSheet.create({
   },
   badgeMiniTxt: {
     fontSize: 11.5,
+    fontWeight: '700',
+  },
+  btnRevocar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    height: 32,
+    borderRadius: 9,
+  },
+  btnRevocarTxt: {
+    fontSize: 12,
     fontWeight: '700',
   },
 });

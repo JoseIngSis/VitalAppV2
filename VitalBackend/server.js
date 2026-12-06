@@ -12,6 +12,7 @@ const speakeasy = require('speakeasy');
 const QRCode = require('qrcode');
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
+const nodemailer = require('nodemailer');
 const { pool, testConnection } = require('./db');
 
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID;
@@ -33,6 +34,32 @@ const COOKIE_OPTIONS = {
     secure: process.env.NODE_ENV === 'production',
     sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'strict',
 };
+
+const GOOGLE_AUDIENCES = [
+    process.env.GOOGLE_CLIENT_ID,
+    process.env.GOOGLE_WEB_CLIENT_ID,
+    process.env.GOOGLE_ANDROID_CLIENT_ID,
+    process.env.GOOGLE_IOS_CLIENT_ID,
+].filter(Boolean);
+
+async function verificarGoogleIdToken(idToken) {
+    if (!GOOGLE_AUDIENCES.length) {
+        throw new Error('Google OAuth no está configurado en el servidor');
+    }
+
+    const ticket = await googleClient.verifyIdToken({
+        idToken,
+        audience: GOOGLE_AUDIENCES,
+    });
+    const payload = ticket.getPayload();
+    if (!payload?.email || payload.email_verified !== true) {
+        throw new Error('Google no confirmó el correo electrónico');
+    }
+    return {
+        email: payload.email.toLowerCase(),
+        nombre: payload.name || payload.given_name || 'Usuario Google',
+    };
+}
 
 function setSecureCookie(res, name, value, options = {}) {
     return res.cookie(name, value, { ...COOKIE_OPTIONS, ...options });
@@ -117,7 +144,7 @@ function sanitizeInput(value) {
 
 // Middleware global: sanitiza automáticamente todos los campos del body
 // Excluye tokens externos (Google JWT, etc.) que NO deben modificarse
-const SKIP_SANITIZE_FIELDS = ['token', 'id_token', 'access_token', 'password_hash', 'mfa_secret'];
+const SKIP_SANITIZE_FIELDS = ['token', 'id_token', 'access_token', 'google_token', 'password', 'password_hash', 'mfa_secret'];
 
 // Los links no se escapan (convertir "/" en "&#x2F;" los rompe); en su lugar solo se aceptan
 // direcciones http(s) sin caracteres de HTML, lo que también bloquea "javascript:" y similares
@@ -152,12 +179,16 @@ const OPEN_HMAC_ROUTES = [
     '/register',
     '/mfa/verify-login',
     '/auth/google',
+    '/password/forgot',
+    '/password/reset',
     '/csrf-token',
     '/health',
     '/api/login',
     '/api/register',
     '/api/mfa/verify-login',
     '/api/auth/google',
+    '/api/password/forgot',
+    '/api/password/reset',
     '/api/csrf-token',
     '/api/health'
 ];
@@ -173,9 +204,24 @@ function verificarFirma(req, res, next) {
     const firma = req.headers['x-signature'];
 
     if (!firma) {
+        const bearerToken = req.get('authorization')?.match(/^Bearer\s+(.+)$/i)?.[1];
+        if (bearerToken && JWT_SECRET) {
+            try {
+                jwt.verify(bearerToken, JWT_SECRET);
+                return next();
+            } catch (error) {
+                if (
+                    !(error instanceof jwt.JsonWebTokenError) &&
+                    !(error instanceof jwt.NotBeforeError) &&
+                    !(error instanceof jwt.TokenExpiredError)
+                ) {
+                    throw error;
+                }
+            }
+        }
         return res.status(400).json({
             success: false,
-            message: 'Firma de seguridad ausente (X-Signature). Solicitud rechazada.'
+            message: 'Firma de seguridad ausente. Inicia sesión de nuevo e inténtalo otra vez.'
         });
     }
 
@@ -242,6 +288,9 @@ const openRoutes = [
     '/api/health',
     '/api/login',
     '/api/register',
+    '/api/auth/google',
+    '/api/password/forgot',
+    '/api/password/reset',
     // Segundo paso del login: aún no hay sesión, pero exige el token temporal que entrega /api/login
     '/api/mfa/verify-login',
     '/api/csrf-token'
@@ -299,7 +348,7 @@ app.use((req, res, next) => {
 // Probar conexión
 testConnection();
 
-// Inicializar DB (Añadir columnas MFA si no existen)
+// Inicializar DB (Añadir columnas MFA y asegurar tablas de vínculo/recordatorios si faltan)
 async function initDB() {
     try {
         await pool.query('ALTER TABLE usuarios ADD COLUMN mfa_secret VARCHAR(255) DEFAULT NULL');
@@ -309,6 +358,43 @@ async function initDB() {
         await pool.query('ALTER TABLE usuarios ADD COLUMN mfa_enabled BOOLEAN DEFAULT FALSE');
         console.log(' Columna mfa_enabled añadida a usuarios');
     } catch (e) { /* Ya existe */ }
+    try {
+        await pool.query(`ALTER TABLE usuarios MODIFY rol ENUM('usuario','cuidador','admin') DEFAULT 'usuario'`);
+    } catch (e) { /* Ya actualizado */ }
+    try {
+        await pool.query(`
+            CREATE TABLE IF NOT EXISTS vinculos_cuidador (
+                id_vinculo          INT AUTO_INCREMENT PRIMARY KEY,
+                id_adulto           INT NOT NULL,
+                id_cuidador         INT DEFAULT NULL,
+                codigo              CHAR(6) NOT NULL,
+                codigo_expira       DATETIME NOT NULL,
+                estado              ENUM('invitacion','pendiente','autorizado','rechazado','revocado') NOT NULL DEFAULT 'invitacion',
+                fecha_creacion      DATETIME DEFAULT CURRENT_TIMESTAMP,
+                fecha_autorizacion  DATETIME DEFAULT NULL,
+                fecha_revocacion    DATETIME DEFAULT NULL,
+                FOREIGN KEY (id_adulto)   REFERENCES usuarios(id_usuario) ON DELETE CASCADE,
+                FOREIGN KEY (id_cuidador) REFERENCES usuarios(id_usuario) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        `);
+    } catch (e) {
+        console.warn('⚠️ No se pudo verificar vinculos_cuidador:', e.message);
+    }
+    try {
+        await pool.query(`
+            CREATE TABLE IF NOT EXISTS recordatorios (
+                id_recordatorio     INT AUTO_INCREMENT PRIMARY KEY,
+                id_usuario          INT NOT NULL,
+                hora                TIME NOT NULL,
+                dias                VARCHAR(20) NOT NULL,
+                etiqueta            VARCHAR(100) NOT NULL,
+                activo              BOOLEAN DEFAULT TRUE,
+                FOREIGN KEY (id_usuario) REFERENCES usuarios(id_usuario) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        `);
+    } catch (e) {
+        console.warn('⚠️ No se pudo verificar recordatorios:', e.message);
+    }
 }
 initDB();
 
@@ -391,41 +477,20 @@ app.post('/api/login', async (req, res) => {
 // ============================================
 app.post('/api/auth/google', async (req, res) => {
     const { token } = req.body;
-    console.log(` OAUTH SSO Real - Token recibido:`, token ? `${token.substring(0, 30)}...` : 'UNDEFINED/EMPTY');
-
     if (!token) {
         return res.status(400).json({ success: false, message: 'Falta el token de Google' });
     }
 
+    let googleProfile;
     try {
-        let email, nombre;
-        const isLocalhost = process.env.NODE_ENV !== 'production';
+        googleProfile = await verificarGoogleIdToken(token);
+    } catch (error) {
+        console.error(' Error verificando token de Google:', error.message);
+        return res.status(401).json({ success: false, message: 'Token de Google inválido o expirado' });
+    }
 
-        if (isLocalhost) {
-            // ── MODO DESARROLLO (localhost) ──────────────────────────────────────
-            // Google no permite verificar tokens emitidos desde localhost con su API,
-            // así que decodificamos el JWT directamente (sin verificar firma).
-            // NUNCA hacer esto en producción.
-            console.log(' [DEV] Decodificando JWT de Google sin verificación (localhost)...');
-            const base64Payload = token.split('.')[1];
-            const decoded = JSON.parse(Buffer.from(base64Payload, 'base64').toString('utf8'));
-            email = decoded.email;
-            nombre = decoded.name || decoded.given_name || 'Usuario Google';
-            console.log(` [DEV] Email decodificado: ${email}`);
-        } else {
-            // ── MODO PRODUCCIÓN ──────────────────────────────────────────────────
-            // Verificación criptográfica real con la API de Google
-            console.log(' [PROD] Verificando token con Google API...');
-            const ticket = await googleClient.verifyIdToken({
-                idToken: token,
-                audience: GOOGLE_CLIENT_ID,
-            });
-            const payload = ticket.getPayload();
-            email = payload.email;
-            nombre = payload.name || 'Usuario Google';
-            console.log(` [PROD] Token válido. Email: ${email}`);
-        }
-
+    const { email, nombre } = googleProfile;
+    try {
         // Buscar si el usuario ya existe
         const [rows] = await pool.query(
             `SELECT id_usuario, nombre, email, TIMESTAMPDIFF(YEAR, fecha_nacimiento, CURDATE()) AS edad, rol, nivel_actividad,
@@ -437,20 +502,8 @@ app.post('/api/auth/google', async (req, res) => {
 
         let usuario = rows[0];
 
-        // Si no existe, crearlo automáticamente (SSO Behavior)
         if (!usuario) {
-            console.log(' Usuario nuevo vía Google SSO, creando cuenta:', email);
-            const dummyPassword = crypto.randomBytes(32).toString('hex');
-            const hash = await bcrypt.hash(dummyPassword, 10);
-            
-            const [result] = await pool.query(
-                `INSERT INTO usuarios (nombre, email, password_hash, fecha_nacimiento, peso)
-                 VALUES (?, ?, ?, '2000-01-01', 70)`,
-                [nombre, email, hash]
-            );
-
-            const [newRows] = await pool.query('SELECT *, TIMESTAMPDIFF(YEAR, fecha_nacimiento, CURDATE()) AS edad FROM usuarios WHERE id_usuario = ?', [result.insertId]);
-            usuario = newRows[0];
+            return res.json({ success: true, requiresProfile: true, user: { email, nombre } });
         }
 
         // Si la cuenta tiene verificación en dos pasos, Google no la omite
@@ -472,12 +525,11 @@ app.post('/api/auth/google', async (req, res) => {
             rol: usuarioSinHash.rol
         });
 
-        console.log(` Login Google SSO exitoso para: ${email}`);
         res.json({ success: true, user: usuarioSinHash, token: jwtToken, message: 'Autenticación con Google exitosa' });
 
     } catch (error) {
-        console.error(' Error verificando token de Google:', error);
-        res.status(401).json({ success: false, message: 'Token de Google inválido o expirado' });
+        console.error(' Error procesando el acceso con Google:', error.message);
+        res.status(500).json({ success: false, message: 'No se pudo completar el acceso con Google.' });
     }
 });
 
@@ -613,23 +665,35 @@ app.post('/api/mfa/disable', async (req, res) => {
 // ============================================
 app.post('/api/register', async (req, res) => {
     // 'edad' no se guarda: se calcula en las consultas a partir de fecha_nacimiento
-    const { nombre, email, password_hash, fecha_nacimiento, peso, altura, genero, telefono } = req.body;
+    const { nombre, email, password_hash, google_token, fecha_nacimiento, peso, altura, genero, telefono } = req.body;
     // Solo se puede elegir entre adulto mayor y cuidador; el rol admin no se asigna desde el registro
     const rol = req.body.rol === 'cuidador' ? 'cuidador' : 'usuario';
-    console.log(' Registro:', { nombre, email, fecha_nacimiento, rol });
 
-    if (!nombre || !email || !password_hash || !fecha_nacimiento || (rol === 'usuario' && !peso)) {
+    if (!nombre || !email || (!password_hash && !google_token) || !fecha_nacimiento || (rol === 'usuario' && !peso)) {
         return res.status(400).json({
             success: false,
             message: 'Los campos nombre, email, contraseña y fecha de nacimiento son obligatorios (y el peso para adultos mayores)'
         });
     }
 
+    const correo = String(email).trim().toLowerCase();
+    if (google_token) {
+        try {
+            const googleProfile = await verificarGoogleIdToken(google_token);
+            if (googleProfile.email !== correo) {
+                return res.status(400).json({ success: false, message: 'El correo no coincide con la cuenta verificada de Google.' });
+            }
+        } catch (error) {
+            console.error(' Error verificando token de Google durante el registro:', error.message);
+            return res.status(401).json({ success: false, message: 'No se pudo verificar el correo de Google.' });
+        }
+    }
+
     try {
         // Verificar si el email ya existe
         const [existing] = await pool.query(
             'SELECT id_usuario FROM usuarios WHERE email = ?',
-            [email]
+            [correo]
         );
 
         if (existing.length > 0) {
@@ -638,23 +702,147 @@ app.post('/api/register', async (req, res) => {
 
         // Hashear la contraseña con bcrypt antes de guardar ($2b$ compatible con Node.js)
         const salt = await bcrypt.genSalt(10);
-        const hashedPassword = await bcrypt.hash(password_hash, salt);
+        const passwordToHash = google_token ? crypto.randomBytes(32).toString('hex') : password_hash;
+        const hashedPassword = await bcrypt.hash(passwordToHash, salt);
 
         const [result] = await pool.query(
             `INSERT INTO usuarios
                 (nombre, email, password_hash, fecha_nacimiento, peso, altura, genero, telefono, rol)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            [nombre, email, hashedPassword, fecha_nacimiento, peso || null, altura ?? null, genero ?? null, telefono ?? null, rol]
+            [nombre, correo, hashedPassword, fecha_nacimiento, peso || null, altura ?? null, genero ?? null, telefono ?? null, rol]
         );
 
-        console.log(' Usuario registrado ID:', result.insertId);
         setSecureCookie(res, 'userId', String(result.insertId));
         setSecureCookie(res, 'userRol', rol);
+        if (google_token) {
+            const [users] = await pool.query(
+                `SELECT id_usuario, nombre, email, TIMESTAMPDIFF(YEAR, fecha_nacimiento, CURDATE()) AS edad, rol
+                 FROM usuarios WHERE id_usuario = ?`,
+                [result.insertId]
+            );
+            const user = users[0];
+            const token = jwt.sign({ id: user.id_usuario, email: user.email, rol: user.rol }, JWT_SECRET, { expiresIn: '7d' });
+            return res.json({ success: true, user, token, message: 'Registro con Google exitoso' });
+        }
         res.json({ success: true, id: result.insertId, message: 'Registro exitoso' });
 
     } catch (error) {
         console.error(' Error en registro:', error);
-        res.status(500).json({ success: false, message: error.message });
+        res.status(500).json({
+            success: false,
+            message: 'No se pudo completar el registro.',
+        });
+    }
+});
+
+app.post('/api/password/forgot', async (req, res) => {
+    const correo = String(req.body.email || '').trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) {
+        return res.status(400).json({ success: false, message: 'Ingresa un correo válido.' });
+    }
+
+    const smtpConfigurado = process.env.SMTP_HOST && process.env.SMTP_PORT &&
+        process.env.SMTP_USER && process.env.SMTP_PASSWORD && process.env.APP_URL;
+    if (!smtpConfigurado) {
+        return res.status(503).json({ success: false, message: 'La recuperación por correo todavía no está configurada en el servidor.' });
+    }
+
+    try {
+        const [usuarios] = await pool.query(
+            'SELECT id_usuario, nombre FROM usuarios WHERE email = ? AND cuenta_activa = 1',
+            [correo]
+        );
+        if (!usuarios.length) {
+            return res.json({ success: true, message: 'Si el correo está registrado, recibirás instrucciones para recuperar tu contraseña.' });
+        }
+
+        const token = crypto.randomBytes(32).toString('hex');
+        const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+        await pool.query('DELETE FROM password_reset_tokens WHERE id_usuario = ?', [usuarios[0].id_usuario]);
+        await pool.query(
+            `INSERT INTO password_reset_tokens (id_usuario, token_hash, expires_at)
+             VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 1 HOUR))`,
+            [usuarios[0].id_usuario, tokenHash]
+        );
+
+        const appUrl = new URL(process.env.APP_URL);
+        appUrl.pathname = `${appUrl.pathname.replace(/\/+$/, '')}/reset-password`;
+        appUrl.search = new URLSearchParams({ token }).toString();
+        const transporter = nodemailer.createTransport({
+            host: process.env.SMTP_HOST,
+            port: Number(process.env.SMTP_PORT),
+            secure: process.env.SMTP_SECURE === 'true',
+            auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASSWORD },
+        });
+
+        try {
+            await transporter.sendMail({
+                from: process.env.EMAIL_FROM || process.env.SMTP_USER,
+                to: correo,
+                subject: 'Restablece tu contraseña de VitalApp',
+                text: `Usa este enlace para crear una nueva contraseña (vence en una hora): ${appUrl.toString()}`,
+                html: `<p>Solicitaste restablecer tu contraseña de VitalApp.</p><p><a href="${appUrl.toString()}">Crear una nueva contraseña</a></p><p>El enlace vence en una hora. Si no solicitaste este cambio, ignora este correo.</p>`,
+            });
+        } catch (mailError) {
+            await pool.query('DELETE FROM password_reset_tokens WHERE token_hash = ?', [tokenHash]);
+            throw mailError;
+        }
+
+        return res.json({ success: true, message: 'Si el correo está registrado, recibirás instrucciones para recuperar tu contraseña.' });
+    } catch (error) {
+        console.error(' Error enviando recuperación de contraseña:', error.message);
+        return res.status(502).json({ success: false, message: 'No se pudo enviar el correo. Inténtalo más tarde.' });
+    }
+});
+
+app.post('/api/password/reset', async (req, res) => {
+    const { token, password } = req.body;
+    if (typeof token !== 'string' || !/^[a-f0-9]{64}$/i.test(token)) {
+        return res.status(400).json({ success: false, message: 'El enlace de recuperación no es válido o ya venció.' });
+    }
+    if (typeof password !== 'string' || password.length < 8) {
+        return res.status(400).json({ success: false, message: 'La contraseña debe tener al menos 8 caracteres.' });
+    }
+
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+    let connection;
+    let transactionStarted = false;
+    try {
+        connection = await pool.getConnection();
+        await connection.beginTransaction();
+        transactionStarted = true;
+        const [rows] = await connection.query(
+            `SELECT id_usuario FROM password_reset_tokens
+             WHERE token_hash = ? AND used_at IS NULL AND expires_at > NOW()
+             FOR UPDATE`,
+            [tokenHash]
+        );
+        if (!rows.length) {
+            await connection.rollback();
+            transactionStarted = false;
+            return res.status(400).json({ success: false, message: 'El enlace de recuperación no es válido o ya venció.' });
+        }
+
+        const hashedPassword = await bcrypt.hash(password, 10);
+        const [actualizado] = await connection.query(
+            'UPDATE usuarios SET password_hash = ? WHERE id_usuario = ? AND cuenta_activa = 1',
+            [hashedPassword, rows[0].id_usuario]
+        );
+        if (!actualizado.affectedRows) {
+            await connection.rollback();
+            transactionStarted = false;
+            return res.status(400).json({ success: false, message: 'El enlace de recuperación no es válido o ya venció.' });
+        }
+        await connection.query('UPDATE password_reset_tokens SET used_at = NOW() WHERE token_hash = ?', [tokenHash]);
+        await connection.commit();
+        transactionStarted = false;
+        return res.json({ success: true, message: 'Tu contraseña se actualizó. Ya puedes iniciar sesión.' });
+    } catch (error) {
+        if (transactionStarted && connection) await connection.rollback();
+        console.error(' Error restableciendo contraseña:', error.message);
+        return res.status(500).json({ success: false, message: 'No se pudo actualizar la contraseña.' });
+    } finally {
+        if (connection) connection.release();
     }
 });
 
@@ -1222,7 +1410,28 @@ async function resumenProgreso(idUsuario) {
 
 app.get('/api/progreso', async (req, res) => {
     try {
-        res.json({ success: true, ...(await resumenProgreso(req.user.id)) });
+        const [resumen, sesiones, dia, semanaPeriodo, mes] = await Promise.all([
+            resumenProgreso(req.user.id),
+            pool.query(
+                `SELECT COALESCE(v.nombre_video, er.nombre_ejercicio) AS ejercicio, er.fecha_hora_inicio,
+                        er.duracion_segundos, er.calorias_quemadas, er.nivel_esfuerzo, er.completado, er.comentarios
+                 FROM ejercicio_realizado er
+                 LEFT JOIN videos v ON v.id_video = er.id_video
+                 WHERE er.id_usuario = ?
+                 ORDER BY er.fecha_hora_inicio DESC
+                 LIMIT 20`,
+                [req.user.id]
+            ).then(([rows]) => rows),
+            resumenPorPeriodo(req.user.id, 'DATE(fecha_hora_inicio) = CURDATE()'),
+            resumenPorPeriodo(req.user.id, 'YEARWEEK(fecha_hora_inicio, 1) = YEARWEEK(CURDATE(), 1)'),
+            resumenPorPeriodo(req.user.id, 'YEAR(fecha_hora_inicio) = YEAR(CURDATE()) AND MONTH(fecha_hora_inicio) = MONTH(CURDATE())'),
+        ]);
+        res.json({
+            success: true,
+            ...resumen,
+            sesiones,
+            periodos: { dia, semana: semanaPeriodo, mes },
+        });
     } catch (error) {
         console.error(' Error al obtener progreso:', error);
         res.status(500).json({ success: false, message: 'Error del servidor' });
@@ -1244,15 +1453,41 @@ app.post('/api/cuidadores/codigo', async (req, res) => {
         return res.status(403).json({ success: false, message: 'Solo un adulto mayor puede invitar a un cuidador' });
     }
     try {
-        // Solo una invitación activa a la vez: la nueva reemplaza a la anterior
+        const [previas] = await pool.query(
+            `SELECT codigo FROM vinculos_cuidador WHERE id_adulto = ? AND estado = 'invitacion'`,
+            [req.user.id]
+        );
+        const codigosPrevios = new Set(previas.map(p => p.codigo));
+
+        // Limpiar invitaciones previas del mismo adulto (activas o vencidas)
         await pool.query(`DELETE FROM vinculos_cuidador WHERE id_adulto = ? AND estado = 'invitacion'`, [req.user.id]);
-        const codigo = generarCodigo();
-        await pool.query(
+
+        // Garantizar que el nuevo código sea distinto al anterior y no choque con otra invitación activa
+        let codigo = generarCodigo();
+        for (let intento = 0; intento < 20; intento++) {
+            const [colision] = await pool.query(
+                `SELECT 1 FROM vinculos_cuidador WHERE codigo = ? AND estado = 'invitacion' AND codigo_expira > NOW() LIMIT 1`,
+                [codigo]
+            );
+            if (!codigosPrevios.has(codigo) && colision.length === 0) break;
+            codigo = generarCodigo();
+        }
+
+        const [ins] = await pool.query(
             `INSERT INTO vinculos_cuidador (id_adulto, codigo, codigo_expira)
              VALUES (?, ?, DATE_ADD(NOW(), INTERVAL ? HOUR))`,
             [req.user.id, codigo, HORAS_VIGENCIA_CODIGO]
         );
-        res.json({ success: true, codigo, horas_vigencia: HORAS_VIGENCIA_CODIGO });
+        const [[creado]] = await pool.query(
+            `SELECT codigo_expira FROM vinculos_cuidador WHERE id_vinculo = ?`,
+            [ins.insertId]
+        );
+        res.json({
+            success: true,
+            codigo,
+            codigo_expira: creado?.codigo_expira || null,
+            horas_vigencia: HORAS_VIGENCIA_CODIGO,
+        });
     } catch (error) {
         console.error(' Error al generar código de cuidador:', error);
         res.status(500).json({ success: false, message: 'Error del servidor' });
@@ -1260,6 +1495,9 @@ app.post('/api/cuidadores/codigo', async (req, res) => {
 });
 
 app.get('/api/cuidadores', async (req, res) => {
+    if (req.user.rol !== 'usuario') {
+        return res.status(403).json({ success: false, message: 'Solo disponible para cuentas de adulto mayor' });
+    }
     try {
         const [vinculos] = await pool.query(
             `SELECT vc.id_vinculo, vc.estado, vc.codigo, vc.codigo_expira, vc.fecha_autorizacion,
@@ -1307,16 +1545,29 @@ app.post('/api/cuidador/vincular', async (req, res) => {
     if (req.user.rol !== 'cuidador') {
         return res.status(403).json({ success: false, message: 'Solo una cuenta de cuidador puede usar un código' });
     }
-    const codigo = String(req.body.codigo || '').replace(/\D/g, '');
+    const codigo = String(req.body.codigo || '').replace(/\D/g, '').slice(0, 6);
     if (codigo.length !== 6) return res.status(400).json({ success: false, message: 'El código debe tener 6 dígitos' });
     try {
         const [rows] = await pool.query(
-            `SELECT * FROM vinculos_cuidador WHERE codigo = ? AND estado = 'invitacion'
+            `SELECT *, NOW() AS ahora_bd FROM vinculos_cuidador
+             WHERE codigo = ? AND estado = 'invitacion'
              ORDER BY fecha_creacion DESC LIMIT 1`,
             [codigo]
         );
-        const v = validarTransicion('usar_codigo', rows[0], req.user.id);
-        if (!v.ok) return res.status(400).json({ success: false, message: rows[0] ? v.mensaje : 'Código no válido' });
+        if (rows.length === 0) {
+            const [usados] = await pool.query(
+                `SELECT estado FROM vinculos_cuidador WHERE codigo = ? ORDER BY fecha_creacion DESC LIMIT 1`,
+                [codigo]
+            );
+            const msg = usados.length > 0
+                ? 'Ese código ya fue utilizado o ya no está vigente. Pídele un código nuevo al adulto mayor.'
+                : 'Código no válido. Verifica los 6 números e inténtalo de nuevo.';
+            return res.status(400).json({ success: false, message: msg });
+        }
+
+        const ahoraBd = rows[0].ahora_bd ? new Date(rows[0].ahora_bd) : new Date();
+        const v = validarTransicion('usar_codigo', rows[0], req.user.id, ahoraBd);
+        if (!v.ok) return res.status(400).json({ success: false, message: v.mensaje });
 
         const [yaVinculado] = await pool.query(
             `SELECT 1 FROM vinculos_cuidador
@@ -1338,6 +1589,9 @@ app.post('/api/cuidador/vincular', async (req, res) => {
 });
 
 app.get('/api/cuidador/adultos', async (req, res) => {
+    if (req.user.rol !== 'cuidador') {
+        return res.status(403).json({ success: false, message: 'Solo disponible para cuentas de cuidador' });
+    }
     try {
         const [adultos] = await pool.query(
             `SELECT vc.id_vinculo, vc.estado, vc.id_adulto, u.nombre, u.nivel_funcional
@@ -1866,6 +2120,49 @@ app.delete('/api/admin/usuarios/:id', async (req, res) => {
         }
     } catch (error) {
         console.error(' Error al borrar usuario:', error);
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// ============================================
+// ADMIN — VÍNCULOS CUIDADOR / ADULTO MAYOR (RN05: solo auditoría y revocación)
+// ============================================
+app.get('/api/admin/vinculos', async (req, res) => {
+    try {
+        const [rows] = await pool.query(
+            `SELECT vc.id_vinculo, vc.id_adulto, vc.id_cuidador, vc.estado,
+                    vc.fecha_creacion, vc.fecha_autorizacion, vc.fecha_revocacion,
+                    ua.nombre AS nombre_adulto, ua.email AS email_adulto,
+                    uc.nombre AS nombre_cuidador, uc.email AS email_cuidador
+             FROM vinculos_cuidador vc
+             JOIN usuarios ua ON ua.id_usuario = vc.id_adulto
+             LEFT JOIN usuarios uc ON uc.id_usuario = vc.id_cuidador
+             WHERE vc.estado <> 'invitacion'
+             ORDER BY FIELD(vc.estado, 'pendiente', 'autorizado', 'revocado', 'rechazado'),
+                      vc.fecha_creacion DESC`
+        );
+        res.json({ success: true, vinculos: rows });
+    } catch (error) {
+        console.error(' Error al listar vínculos admin:', error);
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+app.post('/api/admin/vinculos/:id/revocar', async (req, res) => {
+    try {
+        const [result] = await pool.query(
+            `UPDATE vinculos_cuidador
+             SET estado = 'revocado', fecha_revocacion = NOW()
+             WHERE id_vinculo = ? AND estado IN ('pendiente', 'autorizado')`,
+            [req.params.id]
+        );
+        if (result.affectedRows > 0) {
+            res.json({ success: true, message: 'Vínculo revocado correctamente' });
+        } else {
+            res.json({ success: false, message: 'Vínculo no encontrado o ya inactivo' });
+        }
+    } catch (error) {
+        console.error(' Error al revocar vínculo admin:', error);
         res.status(500).json({ success: false, message: error.message });
     }
 });

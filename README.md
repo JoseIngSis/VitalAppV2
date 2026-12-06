@@ -40,7 +40,7 @@ Crea la base `vitalapp` con todas sus tablas. Para comprobarlo:
 sudo mysql -e "USE vitalapp; SHOW TABLES;"
 ```
 
-Deben aparecer 12 tablas: `configuracion_ejercicios`, `consentimientos`, `ejercicio_realizado`, `evolucion_usuario`, `recordatorios`, `reporte_semanal`, `rutina_ejercicios`, `rutinas`, `usuarios`, `valoraciones`, `videos` y `vinculos_cuidador`.
+Deben aparecer 13 tablas, incluida `password_reset_tokens` para los enlaces de recuperación de contraseña.
 
 Carga el contenido inicial: 44 ejercicios y 7 rutinas con su video de YouTube, **como borradores** que el administrador debe revisar y publicar (ver paso 8):
 
@@ -49,7 +49,7 @@ sudo mysql < migraciones/003_rutinas_contenido_inicial.sql
 ```
 
 > **¿Ya tenías la base de una versión anterior?** No ejecutes `schema.sql`. Aplica solo las migraciones que te falten, en orden:
-> `sudo mysql < migraciones/001_consentimiento_valoracion_nivel.sql`, luego la `002_…` y la `003_…`.
+> aplica las migraciones pendientes en orden (`001` a `005`), incluida `sudo mysql < migraciones/005_password_reset_tokens.sql`.
 
 ## 4. Crear el usuario de MySQL de la aplicación
 
@@ -76,6 +76,16 @@ CSRF_SECRET=$(openssl rand -hex 32)
 DB_ENCRYPTION_KEY=$(openssl rand -hex 32)
 HMAC_SECRET=VitalApp_HMAC_K3y_S3cur@2024!xZ9qPm
 GOOGLE_CLIENT_ID=
+GOOGLE_WEB_CLIENT_ID=
+GOOGLE_ANDROID_CLIENT_ID=
+GOOGLE_IOS_CLIENT_ID=
+SMTP_HOST=
+SMTP_PORT=587
+SMTP_SECURE=false
+SMTP_USER=
+SMTP_PASSWORD=
+EMAIL_FROM=
+APP_URL=https://tu-dominio-de-la-app
 EOF
 ```
 
@@ -85,8 +95,10 @@ EOF
 | `JWT_SECRET` | Firma de las sesiones de usuario |
 | `CSRF_SECRET` | Protección contra peticiones falsificadas |
 | `DB_ENCRYPTION_KEY` | Cifrado AES-256 de las condiciones médicas (64 caracteres hexadecimales) |
-| `HMAC_SECRET` | Firma de integridad de cada petición. **Debe ser igual** al valor de `EXPO_PUBLIC_HMAC_SECRET` de la app (si no se define, la app usa el que aparece arriba) |
-| `GOOGLE_CLIENT_ID` | Opcional, solo para «Entrar con Google» |
+| `HMAC_SECRET` | Firma de integridad de las peticiones firmadas. **Debe ser igual** al valor de `EXPO_PUBLIC_HMAC_SECRET` de la app; las mutaciones autenticadas también aceptan un JWT válido para compatibilidad con teléfonos que no envían `X-Signature` |
+| `GOOGLE_*_CLIENT_ID` | IDs de cliente OAuth de Google autorizados; configura el cliente web y los clientes nativos que uses |
+| `SMTP_*`, `EMAIL_FROM` | Credenciales del servicio SMTP que enviará los enlaces de recuperación. Para Gmail, usa una contraseña de aplicación, no la contraseña normal |
+| `APP_URL` | Dirección HTTPS pública de la aplicación donde abrirá el enlace de restablecimiento |
 
 > `DB_ENCRYPTION_KEY` no debe cambiarse después de tener usuarios: los datos cifrados con la clave anterior ya no podrían leerse.
 
@@ -128,7 +140,19 @@ Para el teléfono: `npm start` y escanea el código QR con Expo Go. El teléfono
 
 ```
 EXPO_PUBLIC_API_URL=http://192.168.X.X:3000
+EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID=tu-cliente-web.apps.googleusercontent.com
+EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID=tu-cliente-android.apps.googleusercontent.com
+EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID=tu-cliente-ios.apps.googleusercontent.com
 ```
+
+En **Google Cloud Console → APIs y servicios → Credenciales**, abre el cliente OAuth de tipo **Aplicación web** cuyo ID está en `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`. La app usa el origen web actual como redirect URI; por eso deben coincidir exactamente el esquema, host y puerto. Para la captura en `http://localhost:8083/login`, registra ambos valores así:
+
+- **Orígenes autorizados de JavaScript:** `http://localhost:8083`
+- **URI de redireccionamiento autorizados:** `http://localhost:8083`
+
+`localhost` sin el puerto, `localhost:8081` y `localhost:8083` son orígenes distintos para Google. Si Expo inicia en otro puerto, registra también ese origen y URI, o inicia la web con `npx expo start --web --port 8083`. En producción registra el origen HTTPS del sitio y la misma URL como redirect URI. Para abrir la web desde un teléfono usa el dominio HTTPS publicado o un túnel HTTPS; `localhost` en el teléfono se refiere al propio teléfono, no al computador.
+
+Para una app Android/iOS instalada, configura además los clientes OAuth nativos y sus IDs `EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID` / `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`. El servidor solo acepta tokens de Google con correo verificado y con un `aud` incluido en sus variables `GOOGLE_*_CLIENT_ID`; el ID web del servidor y el de la app deben ser el mismo. Una cuenta nueva completa su perfil antes de crearse; no se asignan peso ni fecha de nacimiento inventados.
 
 ## 8. Primeros pasos dentro de la app
 

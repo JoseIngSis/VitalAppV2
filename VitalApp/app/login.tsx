@@ -249,7 +249,7 @@ const Lab = React.memo(({ text }: { text: string }) => (
     <Text style={st.label}>{text}</Text>
 ));
 
-const Inp = React.memo(({ icon, ph, val, set, secure, ac, kb, multi, rIcon, rPress }: any) => (
+const Inp = React.memo(({ icon, ph, val, set, secure, ac, kb, multi, rIcon, rPress, editable = true }: any) => (
     <View style={[st.inputWrap, multi && st.inputMulti]}>
         <Ionicons name={icon} size={18} color="rgba(150,180,255,0.55)" style={{ marginRight: 10 }} />
         <TextInput
@@ -270,6 +270,7 @@ const Inp = React.memo(({ icon, ph, val, set, secure, ac, kb, multi, rIcon, rPre
             autoCorrect={false}
             textContentType="none"
             importantForAutofill="no"
+            editable={editable}
         />
         {rIcon && (
             <TouchableOpacity onPress={rPress} style={{ padding: 4 }}>
@@ -317,6 +318,7 @@ export default function LoginScreen() {
     const [condicionesMedicas, setCondicionesMedicas] = useState('');
     const [restricciones, setRestricciones] = useState('');
     const [requiresMfa, setRequiresMfa] = useState(false);
+    const [googleToken, setGoogleToken] = useState<string | null>(null);
     const [mfaToken, setMfaToken] = useState('');
     // Token temporal (5 min) que entrega el backend tras la contraseña; se canjea con el código de la app autenticadora
     const [tempMfaToken, setTempMfaToken] = useState<string | null>(null);
@@ -337,16 +339,16 @@ export default function LoginScreen() {
 
     // ── GOOGLE SSO HOOK ───────────────────────────────────────────────────────
     const [request, response, promptAsync] = Google.useIdTokenAuthRequest({
-        clientId: '691441001085-m589115m0oplaunqp33l74jkpc6j3vf0.apps.googleusercontent.com',
-        webClientId: '691441001085-m589115m0oplaunqp33l74jkpc6j3vf0.apps.googleusercontent.com',
+        clientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || '691441001085-m589115m0oplaunqp33l74jkpc6j3vf0.apps.googleusercontent.com',
+        webClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || '691441001085-m589115m0oplaunqp33l74jkpc6j3vf0.apps.googleusercontent.com',
+        androidClientId: process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID,
+        iosClientId: process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID,
     });
 
     useEffect(() => {
         if (response?.type === 'success') {
             // Google puede devolver el token en distintos campos según el flujo (web vs nativo)
             const id_token = response.params?.id_token || (response.authentication as any)?.idToken;
-            console.log('[Google SSO] Response completa:', JSON.stringify(response?.params));
-            console.log('[Google SSO] id_token encontrado:', id_token ? `${id_token.substring(0, 30)}...` : 'NINGUNO');
             if (id_token) {
                 handleRealGoogleOAuth(id_token);
             } else {
@@ -432,10 +434,14 @@ export default function LoginScreen() {
     // ── REGISTRO ──────────────────────────────────────────────────────────────
     const handleRegister = async () => {
         const esCuidador = tipoCuenta === 'cuidador';
-        if (!nombre || !email || !password || !fechaNacimiento || (!esCuidador && !peso)) {
+        if (!nombre || !email || (!password && !googleToken) || !fechaNacimiento || (!esCuidador && !peso)) {
             avisar('Faltan datos', esCuidador
-                ? 'Nombre, correo, contraseña y fecha de nacimiento son obligatorios.'
-                : 'Nombre, correo, contraseña, fecha y peso son obligatorios.');
+                ? `Nombre, correo, ${googleToken ? '' : 'contraseña y '}fecha de nacimiento son obligatorios.`
+                : `Nombre, correo, ${googleToken ? '' : 'contraseña, '}fecha y peso son obligatorios.`);
+            return;
+        }
+        if (!googleToken && password.length < 8) {
+            avisar('Contraseña muy corta', 'Usa al menos 8 caracteres.');
             return;
         }
         if (!/^\d{4}-\d{2}-\d{2}$/.test(fechaNacimiento)) {
@@ -449,15 +455,28 @@ export default function LoginScreen() {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     // Los datos de salud no se envían aquí: se capturan después del consentimiento (RN01)
-                    nombre, email, password_hash: password, fecha_nacimiento: fechaNacimiento,
+                    nombre, email, ...(googleToken ? { google_token: googleToken } : { password_hash: password }),
+                    fecha_nacimiento: fechaNacimiento,
                     peso: peso ? parseFloat(peso) : null, altura: altura ? parseFloat(altura) : null,
                     genero, telefono: telefono || null, nivel_actividad: nivelActividad, rol: tipoCuenta,
                 }),
             });
             const data = await res.json();
             if (data.success) {
+                if (googleToken && data.token && data.user) {
+                    await AsyncStorage.setItem('userId', data.user.id_usuario.toString());
+                    await AsyncStorage.setItem('userName', data.user.nombre || '');
+                    await AsyncStorage.setItem('userEmail', data.user.email || '');
+                    await AsyncStorage.setItem('userAge', (data.user.edad ?? '').toString());
+                    await AsyncStorage.setItem('userRol', data.user.rol || 'usuario');
+                    await AsyncStorage.setItem('jwtToken', data.token);
+                    setGoogleToken(null);
+                    router.replace(await rutaInicial(data.user.rol || 'usuario'));
+                    return;
+                }
                 avisar('¡Cuenta creada!', 'Ya puedes iniciar sesión.');
                 setIsRegistering(false);
+                setGoogleToken(null);
                 setNombre(''); setFechaNacimiento(''); setPeso(''); setAltura('');
                 setGenero('Otro'); setTelefono(''); setNivelActividad('sedentario');
                 setCondicionesMedicas(''); setRestricciones(''); setPassword(''); setEmail(''); setTipoCuenta('usuario');
@@ -485,6 +504,13 @@ export default function LoginScreen() {
                 // La cuenta tiene verificación en dos pasos: Google no la omite
                 setRequiresMfa(true);
                 setTempMfaToken(data.mfaToken);
+            } else if (data.success && data.requiresProfile) {
+                setGoogleToken(idToken);
+                setEmail(data.user.email);
+                setNombre(data.user.nombre);
+                setPassword('');
+                setIsRegistering(true);
+                avisar('Completa tu perfil', 'Google verificó tu correo. Completa los datos de tu cuenta para continuar.');
             } else if (data.success) {
                 const u = data.user;
                 await AsyncStorage.setItem('userId', u.id_usuario.toString());
@@ -678,18 +704,22 @@ export default function LoginScreen() {
                                 )}
 
                                 <Lab text="Usuario (correo)" />
-                                <Inp icon="person-outline" ph="tu@correo.com" val={email} set={setEmail} ac="none" kb="email-address" />
+                                <Inp icon="person-outline" ph="tu@correo.com" val={email} set={setEmail} ac="none" kb="email-address" editable={!googleToken} />
 
-                                <Lab text="Contraseña" />
-                                <Inp
-                                    icon="lock-closed-outline"
-                                    ph="••••••••"
-                                    val={password}
-                                    set={setPassword}
-                                    secure={!showPass}
-                                    rIcon={showPass ? 'eye-off-outline' : 'eye-outline'}
-                                    rPress={() => setShowPass(v => !v)}
-                                />
+                                {!googleToken && (
+                                    <>
+                                        <Lab text="Contraseña" />
+                                        <Inp
+                                            icon="lock-closed-outline"
+                                            ph="••••••••"
+                                            val={password}
+                                            set={setPassword}
+                                            secure={!showPass}
+                                            rIcon={showPass ? 'eye-off-outline' : 'eye-outline'}
+                                            rPress={() => setShowPass(v => !v)}
+                                        />
+                                    </>
+                                )}
 
                                 {/* Botón */}
                                 <TouchableOpacity
@@ -713,12 +743,34 @@ export default function LoginScreen() {
                                     </LinearGradient>
                                 </TouchableOpacity>
 
-
+                                {!isRegistering && !requiresMfa && (
+                                    <>
+                                        <TouchableOpacity
+                                            style={[st.btnOAuth, (!request || cargando) && { opacity: 0.6 }]}
+                                            onPress={handleOAuthPress}
+                                            disabled={!request || cargando}
+                                            activeOpacity={0.85}
+                                            accessibilityRole="button"
+                                        >
+                                            <Ionicons name="logo-google" size={20} color="#4285F4" style={{ marginRight: 10 }} />
+                                            <Text style={st.btnOAuthTxt}>Continuar con Google</Text>
+                                        </TouchableOpacity>
+                                        <TouchableOpacity
+                                            style={st.switchRow}
+                                            onPress={() => router.push('/recuperar-contrasena')}
+                                            activeOpacity={0.7}
+                                        >
+                                            <Text style={st.switchBold}>¿Olvidaste tu contraseña?</Text>
+                                        </TouchableOpacity>
+                                    </>
+                                )}
 
                                 <TouchableOpacity
                                     style={st.switchRow}
                                     onPress={() => {
-                                        setIsRegistering(!isRegistering);
+                                        const siguiente = !isRegistering;
+                                        if (!siguiente && googleToken) setGoogleToken(null);
+                                        setIsRegistering(siguiente);
                                         setTimeout(() => scrollRapido('arriba'), 50);
                                     }}
                                     activeOpacity={0.7}
