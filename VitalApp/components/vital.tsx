@@ -19,10 +19,9 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { T } from "../constants/tema";
+import { usePaletaVital } from "../hooks/usePaletaVital";
 import MenuInferior from "./MenuInferior";
 
-// Si quieres la misma foto del login detrás de todas las pantallas, ponla aquí, por ejemplo:
-// export const FOTO_FONDO = require('../assets/images/fondo-login.jpg');
 export const FOTO_FONDO: ImageSourcePropType | null = null;
 
 /** Fondo + ancho máximo + scroll. Toda pantalla nueva empieza con esto. */
@@ -35,7 +34,7 @@ export function Pantalla({
   children: React.ReactNode;
   scroll?: boolean;
   refreshControl?: React.ReactElement<any>;
-  conMenu?: boolean; // true en las pantallas que muestran el menú inferior (solo se ve en celular)
+  conMenu?: boolean;
 }) {
   const { width } = useWindowDimensions();
   const espacioAbajo = conMenu && width < 768 ? 150 : 48;
@@ -88,7 +87,7 @@ export function Cargando() {
   );
 }
 
-/** Cabecera con icono en círculo, título y subtítulo (como la marca del login). */
+/** Cabecera con icono en círculo, título y subtítulo. */
 export function Encabezado({
   icono,
   titulo,
@@ -109,7 +108,7 @@ export function Encabezado({
   );
 }
 
-/** Tarjeta clara. `titulo` es opcional. */
+/** Tarjeta dinámica (clara u oscura según el tema). `titulo` es opcional. */
 export function Tarjeta({
   titulo,
   children,
@@ -123,9 +122,19 @@ export function Tarjeta({
   onPress?: () => void;
   disabled?: boolean;
 }) {
+  const { p } = usePaletaVital();
+  const estiloTarjeta = [
+    s.tarjeta,
+    { backgroundColor: p.cardBg, borderColor: p.cardBorder },
+    style,
+  ];
   const cuerpo = (
     <>
-      {titulo ? <Text style={s.tarjetaTitulo}>{titulo}</Text> : null}
+      {titulo ? (
+        <Text style={[s.tarjetaTitulo, { color: p.textoPrincipal }]}>
+          {titulo}
+        </Text>
+      ) : null}
       {children}
     </>
   );
@@ -135,13 +144,13 @@ export function Tarjeta({
         activeOpacity={0.85}
         onPress={onPress}
         disabled={disabled}
-        style={[s.tarjeta, style]}
+        style={estiloTarjeta}
       >
         {cuerpo}
       </TouchableOpacity>
     );
   }
-  return <View style={[s.tarjeta, style]}>{cuerpo}</View>;
+  return <View style={estiloTarjeta}>{cuerpo}</View>;
 }
 
 export function TextoTarjeta({
@@ -153,9 +162,14 @@ export function TextoTarjeta({
   suave?: boolean;
   style?: any;
 }) {
+  const { p } = usePaletaVital();
   return (
     <Text
-      style={[s.textoTarjeta, { color: suave ? T.textoSuave : T.texto }, style]}
+      style={[
+        s.textoTarjeta,
+        { color: suave ? p.textoSecundario : p.textoPrincipal },
+        style,
+      ]}
     >
       {children}
     </Text>
@@ -186,7 +200,7 @@ export function Aviso({
   );
 }
 
-/** Casilla grande de marcar (checkbox). Es un componente de módulo, no se recrea en cada render. */
+/** Casilla grande de marcar (checkbox). */
 export function Casilla({
   marcada,
   onPress,
@@ -196,6 +210,7 @@ export function Casilla({
   onPress: () => void;
   texto: string;
 }) {
+  const { p, temaOscuro } = usePaletaVital();
   return (
     <TouchableOpacity
       activeOpacity={0.85}
@@ -204,20 +219,24 @@ export function Casilla({
       accessibilityState={{ checked: marcada }}
       style={[
         s.casilla,
-        marcada && { borderColor: T.primario, backgroundColor: "#EFF5FF" },
+        { backgroundColor: p.cardBg, borderColor: p.cardBorder },
+        marcada && {
+          borderColor: temaOscuro ? T.acento : T.primario,
+          backgroundColor: temaOscuro ? p.pillBg : "#EFF5FF",
+        },
       ]}
     >
       <Ionicons
         name={marcada ? "checkbox" : "square-outline"}
         size={30}
-        color={marcada ? T.primario : T.textoSuave}
+        color={marcada ? (temaOscuro ? T.acento : T.primario) : p.textoSecundario}
       />
-      <Text style={s.casillaTexto}>{texto}</Text>
+      <Text style={[s.casillaTexto, { color: p.textoPrincipal }]}>{texto}</Text>
     </TouchableOpacity>
   );
 }
 
-/** Pregunta con dos botones Sí / No. `valor` es undefined mientras no se responde. */
+/** Pregunta con dos botones Sí / No. */
 export function PreguntaSiNo({
   numero,
   texto,
@@ -229,11 +248,18 @@ export function PreguntaSiNo({
   valor: boolean | undefined;
   onChange: (v: boolean) => void;
 }) {
+  const { p, temaOscuro } = usePaletaVital();
   return (
     <View
-      style={[s.tarjeta, valor !== undefined && { borderColor: "#BFD4FF" }]}
+      style={[
+        s.tarjeta,
+        { backgroundColor: p.cardBg, borderColor: p.cardBorder },
+        valor !== undefined && {
+          borderColor: temaOscuro ? T.acento : "#BFD4FF",
+        },
+      ]}
     >
-      <Text style={s.preguntaTexto}>
+      <Text style={[s.preguntaTexto, { color: p.textoPrincipal }]}>
         {numero}. {texto}
       </Text>
       <View style={s.filaOpciones}>
@@ -246,9 +272,18 @@ export function PreguntaSiNo({
               onPress={() => onChange(v)}
               accessibilityRole="radio"
               accessibilityState={{ selected: elegido }}
-              style={[s.opcion, elegido && s.opcionElegida]}
+              style={[
+                s.opcion,
+                { backgroundColor: p.boxBg, borderColor: p.boxBorder },
+                elegido && s.opcionElegida,
+              ]}
             >
-              <Text style={[s.opcionTexto, elegido && { color: "#FFFFFF" }]}>
+              <Text
+                style={[
+                  s.opcionTexto,
+                  { color: elegido ? "#FFFFFF" : p.textoPrincipal },
+                ]}
+              >
                 {v ? "Sí" : "No"}
               </Text>
             </TouchableOpacity>
@@ -282,20 +317,33 @@ export function Progreso({
   );
 }
 
-/** Campo de texto con etiqueta (y ayuda opcional) para usar dentro de una Tarjeta. */
+/** Campo de texto con etiqueta. */
 export function Campo({
   etiqueta,
   ayuda,
   ...props
 }: { etiqueta: string; ayuda?: string } & TextInputProps) {
+  const { p } = usePaletaVital();
   return (
     <View style={{ marginBottom: 12 }}>
-      <Text style={s.campoEtiqueta}>{etiqueta}</Text>
-      {ayuda ? <Text style={s.campoAyuda}>{ayuda}</Text> : null}
+      <Text style={[s.campoEtiqueta, { color: p.textoPrincipal }]}>
+        {etiqueta}
+      </Text>
+      {ayuda ? (
+        <Text style={[s.campoAyuda, { color: p.textoSecundario }]}>{ayuda}</Text>
+      ) : null}
       <TextInput
-        placeholderTextColor="#94A3B8"
+        placeholderTextColor={p.placeholder}
         {...props}
-        style={[s.campoInput, props.style]}
+        style={[
+          s.campoInput,
+          {
+            backgroundColor: p.inputBg,
+            borderColor: p.boxBorder,
+            color: p.textoPrincipal,
+          },
+          props.style,
+        ]}
       />
     </View>
   );
@@ -308,11 +356,7 @@ const VARIANTES = {
   claro: { fondo: "#FFFFFF", texto: T.primarioOscuro },
 };
 
-/**
- * Botón principal. `deshabilitado` lo apaga y bloquea el toque.
- * `apagado` solo cambia el color (sigue respondiendo al toque, útil para mostrar "faltan datos").
- * `variante`: azul (por defecto), ambar, rojo (acciones delicadas) o claro (secundario sobre fondo oscuro).
- */
+/** Botón principal. */
 export function BotonPrincipal({
   texto,
   onPress,
@@ -355,7 +399,7 @@ export function BotonPrincipal({
   );
 }
 
-/** Enlace de texto para acciones secundarias, legible sobre el fondo oscuro. */
+/** Enlace de texto para acciones secundarias. */
 export function BotonTexto({
   texto,
   onPress,
@@ -374,7 +418,7 @@ export function BotonTexto({
   );
 }
 
-/** Barra superior de cada pantalla: flecha para volver, título, subtítulo y una acción opcional a la derecha. */
+/** Barra superior de cada pantalla. */
 export function BarraSuperior({
   titulo,
   subtitulo,
@@ -409,7 +453,7 @@ export function BarraSuperior({
   );
 }
 
-/** Botón blanco pequeño para la barra superior (por ejemplo "Editar" o un "+"). */
+/** Botón blanco pequeño para la barra superior. */
 export function AccionBarra({
   texto,
   icono,
@@ -509,19 +553,29 @@ export function Chips({
 
 /** Caja de búsqueda con lupa. */
 export function Buscador(props: TextInputProps) {
+  const { p } = usePaletaVital();
   return (
-    <View style={s.buscador}>
-      <Ionicons name="search" size={22} color={T.textoSuave} />
+    <View
+      style={[
+        s.buscador,
+        {
+          backgroundColor: p.inputBg,
+          borderWidth: 1.5,
+          borderColor: p.boxBorder,
+        },
+      ]}
+    >
+      <Ionicons name="search" size={22} color={p.textoSecundario} />
       <TextInput
-        placeholderTextColor="#94A3B8"
+        placeholderTextColor={p.placeholder}
         {...props}
-        style={[s.buscadorInput, props.style]}
+        style={[s.buscadorInput, { color: p.textoPrincipal }, props.style]}
       />
     </View>
   );
 }
 
-/** Mensaje cuando no hay nada que mostrar (sobre el fondo azul). */
+/** Mensaje cuando no hay nada que mostrar. */
 export function EstadoVacio({
   icono,
   titulo,
@@ -542,7 +596,7 @@ export function EstadoVacio({
   );
 }
 
-/** Fila de dato con icono de color, número grande y texto (para resúmenes dentro de una Tarjeta). */
+/** Fila de dato con icono de color, número grande y texto. */
 export function FilaDato({
   icono,
   color,
@@ -558,21 +612,33 @@ export function FilaDato({
   nota?: string;
   sinLinea?: boolean;
 }) {
+  const { p } = usePaletaVital();
   return (
-    <View style={[s.filaDato, !sinLinea && s.filaDatoLinea]}>
-      <View style={[s.filaDatoIcono, { backgroundColor: color + "1F" }]}>
+    <View
+      style={[
+        s.filaDato,
+        !sinLinea && [s.filaDatoLinea, { borderBottomColor: p.divisor }],
+      ]}
+    >
+      <View style={[s.filaDatoIcono, { backgroundColor: color + "24" }]}>
         <Ionicons name={icono} size={24} color={color} />
       </View>
       <View style={{ flex: 1 }}>
         <Text style={[s.filaDatoValor, { color }]}>{valor}</Text>
-        <Text style={s.filaDatoTexto}>{texto}</Text>
-        {nota ? <Text style={s.filaDatoNota}>{nota}</Text> : null}
+        <Text style={[s.filaDatoTexto, { color: p.textoPrincipal }]}>
+          {texto}
+        </Text>
+        {nota ? (
+          <Text style={[s.filaDatoNota, { color: p.textoSecundario }]}>
+            {nota}
+          </Text>
+        ) : null}
       </View>
     </View>
   );
 }
 
-/** Tarjeta con título, descripción y un interruptor (activar/desactivar). */
+/** Tarjeta con título, descripción y un interruptor. */
 export function Interruptor({
   icono,
   titulo,
@@ -586,20 +652,38 @@ export function Interruptor({
   valor: boolean;
   onChange: (v: boolean) => void;
 }) {
+  const { p, temaOscuro } = usePaletaVital();
   return (
-    <View style={[s.tarjeta, s.filaInterruptor]}>
+    <View
+      style={[
+        s.tarjeta,
+        s.filaInterruptor,
+        { backgroundColor: p.cardBg, borderColor: p.cardBorder },
+      ]}
+    >
       {icono ? (
-        <View style={[s.filaDatoIcono, { backgroundColor: "#EFF5FF" }]}>
-          <Ionicons name={icono} size={24} color={T.primario} />
+        <View style={[s.filaDatoIcono, { backgroundColor: p.iconBgBlue }]}>
+          <Ionicons
+            name={icono}
+            size={24}
+            color={temaOscuro ? T.acento : T.primario}
+          />
         </View>
       ) : null}
       <View style={{ flex: 1 }}>
-        <Text style={[s.tarjetaTitulo, { marginBottom: 2 }]}>{titulo}</Text>
+        <Text
+          style={[
+            s.tarjetaTitulo,
+            { color: p.textoPrincipal, marginBottom: 2 },
+          ]}
+        >
+          {titulo}
+        </Text>
         {texto ? (
           <Text
             style={[
               s.textoTarjeta,
-              { color: T.textoSuave, fontSize: T.fuente.chico + 1 },
+              { color: p.textoSecundario, fontSize: T.fuente.chico + 1 },
             ]}
           >
             {texto}
@@ -625,13 +709,14 @@ export function BarraProgreso({
   porcentaje: number;
   color?: string;
 }) {
-  const p = Math.max(0, Math.min(100, porcentaje));
+  const { p } = usePaletaVital();
+  const pct = Math.max(0, Math.min(100, porcentaje));
   return (
-    <View style={s.progresoTarjetaPista}>
+    <View style={[s.progresoTarjetaPista, { backgroundColor: p.divisor }]}>
       <View
         style={[
           s.progresoTarjetaRelleno,
-          { width: `${p}%` as any, backgroundColor: color },
+          { width: `${pct}%` as any, backgroundColor: color },
         ]}
       />
     </View>
@@ -642,7 +727,6 @@ const s = StyleSheet.create({
   safe: {
     flex: 1,
     backgroundColor: T.fondo,
-    // En web: el mismo degradado azul marino del login
     ...Platform.select({
       web: {
         backgroundImage: `linear-gradient(180deg, ${T.fondoClaro} 0%, ${T.fondo} 55%)`,
@@ -685,17 +769,14 @@ const s = StyleSheet.create({
   },
 
   tarjeta: {
-    backgroundColor: T.tarjeta,
     borderRadius: T.radio,
     padding: 18,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: T.tarjetaBorde,
   },
   tarjetaTitulo: {
     fontSize: T.fuente.tituloTarjeta,
     fontWeight: "800",
-    color: T.texto,
     marginBottom: 6,
   },
   textoTarjeta: { fontSize: T.fuente.cuerpo, lineHeight: 25 },
@@ -722,9 +803,7 @@ const s = StyleSheet.create({
     alignItems: "center",
     gap: 14,
     minHeight: 60,
-    backgroundColor: T.tarjeta,
     borderWidth: 2,
-    borderColor: T.tarjetaBorde,
     borderRadius: T.radio,
     paddingVertical: 14,
     paddingHorizontal: 16,
@@ -735,14 +814,12 @@ const s = StyleSheet.create({
     fontSize: T.fuente.cuerpo,
     lineHeight: 24,
     fontWeight: "600",
-    color: T.texto,
   },
 
   preguntaTexto: {
     fontSize: T.fuente.destacado,
     lineHeight: 25,
     fontWeight: "700",
-    color: T.texto,
   },
   filaOpciones: { flexDirection: "row", gap: 10, marginTop: 12 },
   opcion: {
@@ -750,8 +827,6 @@ const s = StyleSheet.create({
     minHeight: 50,
     borderRadius: 14,
     borderWidth: 2,
-    borderColor: "#CBD5E1",
-    backgroundColor: "#FFFFFF",
     alignItems: "center",
     justifyContent: "center",
     ...Platform.select({ web: { cursor: "pointer" } as any }),
@@ -760,7 +835,6 @@ const s = StyleSheet.create({
   opcionTexto: {
     fontSize: T.fuente.destacado,
     fontWeight: "800",
-    color: T.texto,
   },
 
   progresoWrap: { marginBottom: 16 },
@@ -782,23 +856,18 @@ const s = StyleSheet.create({
   campoEtiqueta: {
     fontSize: T.fuente.cuerpo,
     fontWeight: "700",
-    color: T.texto,
     marginBottom: 4,
   },
   campoAyuda: {
     fontSize: T.fuente.chico,
-    color: T.textoSuave,
     marginBottom: 6,
   },
   campoInput: {
     minHeight: 52,
     borderWidth: 2,
-    borderColor: "#CBD5E1",
     borderRadius: 14,
-    backgroundColor: "#F8FAFC",
     paddingHorizontal: 14,
     fontSize: T.fuente.destacado,
-    color: T.texto,
   },
 
   boton: {
@@ -911,14 +980,12 @@ const s = StyleSheet.create({
     gap: 10,
     minHeight: 54,
     borderRadius: 16,
-    backgroundColor: "#FFFFFF",
     paddingHorizontal: 16,
     marginBottom: 14,
   },
   buscadorInput: {
     flex: 1,
     fontSize: T.fuente.destacado,
-    color: T.texto,
     minHeight: 48,
     ...Platform.select({ web: { outlineStyle: "none" } as any }),
   },
@@ -953,7 +1020,7 @@ const s = StyleSheet.create({
     gap: 14,
     paddingVertical: 12,
   },
-  filaDatoLinea: { borderBottomWidth: 1, borderBottomColor: "#EEF2F7" },
+  filaDatoLinea: { borderBottomWidth: 1 },
   filaDatoIcono: {
     width: 48,
     height: 48,
@@ -962,14 +1029,13 @@ const s = StyleSheet.create({
     justifyContent: "center",
   },
   filaDatoValor: { fontSize: 26, fontWeight: "900" },
-  filaDatoTexto: { fontSize: T.fuente.cuerpo, color: T.texto, lineHeight: 24 },
-  filaDatoNota: { fontSize: T.fuente.chico, color: T.textoSuave, marginTop: 2 },
+  filaDatoTexto: { fontSize: T.fuente.cuerpo, lineHeight: 24 },
+  filaDatoNota: { fontSize: T.fuente.chico, marginTop: 2 },
   filaInterruptor: { flexDirection: "row", alignItems: "center", gap: 14 },
 
   progresoTarjetaPista: {
     height: 12,
     borderRadius: 6,
-    backgroundColor: "#E2E8F0",
     overflow: "hidden",
   },
   progresoTarjetaRelleno: { height: 12, borderRadius: 6 },

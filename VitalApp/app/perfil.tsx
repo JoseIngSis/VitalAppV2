@@ -21,12 +21,13 @@ import { PantallaCompleta, Columna, Rejilla } from '../components/hero';
 import { T } from '../constants/tema';
 import { API_URL } from '../constants/config';
 import { fetchSeguro } from '../utils/api';
-import { useTheme } from '../hooks/useTheme';
+import { usePaletaVital } from '../hooks/usePaletaVital';
 import { avisar, confirmar } from '../utils/dialogos';
 import { OPCIONES_TAMANO, TamanoLetra, leerTamanoLetra, guardarTamanoLetra } from '../utils/tamanoLetra';
 
 export default function PerfilScreen() {
     const router = useRouter();
+    const { p, temaOscuro, toggleTheme } = usePaletaVital();
     const [editando, setEditando] = useState(false);
     const [cargando, setCargando] = useState(true);
     const [guardando, setGuardando] = useState(false);
@@ -39,7 +40,6 @@ export default function PerfilScreen() {
         ejerciciosCompletados: 0,
         rachaDias: 0
     });
-    const { temaOscuro, toggleTheme } = useTheme();
     const [notificaciones, setNotificaciones] = useState(true);
     const [mostrarMensaje, setMostrarMensaje] = useState('');
     const [mensajeError, setMensajeError] = useState('');
@@ -50,7 +50,6 @@ export default function PerfilScreen() {
     const [mfaTokenInput, setMfaTokenInput] = useState('');
     const [mfaLoading, setMfaLoading] = useState(false);
 
-    // Accesibilidad: tamaño de letra y sección de opciones avanzadas (plegada)
     const [tamanoLetra, setTamanoLetra] = useState<TamanoLetra>('normal');
     const [verAvanzadas, setVerAvanzadas] = useState(false);
 
@@ -316,70 +315,82 @@ export default function PerfilScreen() {
         .toUpperCase()
         .slice(0, 2);
 
+    const cardDinamica = [styles.card, { backgroundColor: p.cardBg, borderWidth: 1, borderColor: p.cardBorder }];
+
     // Columna Izquierda: Identidad, Resumen, Privacidad e Insignias
     const columnaIzquierda = (
         <View style={{ gap: 18 }}>
             {/* Tarjeta de Identidad y Estadísticas */}
-            <View style={styles.card}>
+            <View style={cardDinamica}>
                 <View style={styles.avatarRow}>
                     <View style={styles.avatar}>
                         <Text style={styles.avatarText}>{iniciales}</Text>
                     </View>
                     <View style={{ flex: 1 }}>
-                        <Text style={styles.avatarName}>{usuario.nombre}</Text>
-                        <Text style={styles.avatarEmail}>{usuario.email || 'Sin correo registrado'}</Text>
+                        <Text style={[styles.avatarName, { color: p.textoPrincipal }]}>{usuario.nombre}</Text>
+                        <Text style={[styles.avatarEmail, { color: p.textoSecundario }]}>
+                            {usuario.email || 'Sin correo registrado'}
+                        </Text>
                         {usuario.edad ? (
-                            <View style={styles.edadPill}>
-                                <Ionicons name="calendar-outline" size={15} color={T.primario} />
-                                <Text style={styles.edadPillText}>{usuario.edad} años</Text>
+                            <View style={[styles.edadPill, { backgroundColor: p.pillBg }]}>
+                                <Ionicons name="calendar-outline" size={15} color={p.pillText} />
+                                <Text style={[styles.edadPillText, { color: p.pillText }]}>{usuario.edad} años</Text>
                             </View>
                         ) : null}
                     </View>
                 </View>
 
-                <View style={styles.statsRow}>
+                <View style={[styles.statsRow, { backgroundColor: p.boxBg, borderColor: p.boxBorder }]}>
                     <View style={styles.statItem}>
-                        <Text style={[styles.statNumber, { color: T.primario }]}>{usuario.ejerciciosCompletados}</Text>
-                        <Text style={styles.statLabel}>Rutinas</Text>
+                        <Text style={[styles.statNumber, { color: temaOscuro ? T.acento : T.primario }]}>
+                            {usuario.ejerciciosCompletados}
+                        </Text>
+                        <Text style={[styles.statLabel, { color: p.textoSecundario }]}>Rutinas</Text>
                     </View>
-                    <View style={styles.statDivider} />
+                    <View style={[styles.statDivider, { backgroundColor: p.divisor }]} />
                     <View style={styles.statItem}>
-                        <Text style={[styles.statNumber, { color: '#B45309' }]}>{usuario.rachaDias}</Text>
-                        <Text style={styles.statLabel}>Días racha</Text>
+                        <Text style={[styles.statNumber, { color: temaOscuro ? '#FBBF24' : '#B45309' }]}>
+                            {usuario.rachaDias}
+                        </Text>
+                        <Text style={[styles.statLabel, { color: p.textoSecundario }]}>Días racha</Text>
                     </View>
-                    <View style={styles.statDivider} />
+                    <View style={[styles.statDivider, { backgroundColor: p.divisor }]} />
                     <View style={styles.statItem}>
-                        <Text style={[styles.statNumber, { color: '#047857' }]}>{usuario.peso || '--'}</Text>
-                        <Text style={styles.statLabel}>Peso (kg)</Text>
+                        <Text style={[styles.statNumber, { color: temaOscuro ? '#34D399' : '#047857' }]}>
+                            {usuario.peso || '--'}
+                        </Text>
+                        <Text style={[styles.statLabel, { color: p.textoSecundario }]}>Peso (kg)</Text>
                     </View>
                 </View>
             </View>
 
             {/* Botón destacado: Privacidad y cuidadores */}
             <TouchableOpacity
-                style={styles.botonDestacado}
+                style={[styles.botonDestacado, { backgroundColor: p.destacadoBg, borderColor: p.destacadoBorder }]}
                 onPress={() => router.push('/mis-datos')}
                 accessibilityRole="button"
                 activeOpacity={0.85}
             >
-                <View style={styles.botonDestacadoIcono}>
-                    <Ionicons name="people" size={30} color={T.primario} />
+                <View style={[styles.botonDestacadoIcono, { backgroundColor: p.iconBgBlue }]}>
+                    <Ionicons name="people" size={30} color={temaOscuro ? T.acento : T.primario} />
                 </View>
                 <View style={{ flex: 1 }}>
-                    <Text style={styles.botonDestacadoTitulo}>Privacidad y cuidadores</Text>
-                    <Text style={styles.botonDestacadoTexto}>
+                    <Text style={[styles.botonDestacadoTitulo, { color: p.textoPrincipal }]}>
+                        Privacidad y cuidadores
+                    </Text>
+                    <Text style={[styles.botonDestacadoTexto, { color: p.textoSecundario }]}>
                         Quién puede ver tu avance, tus datos y tu nivel
                     </Text>
                 </View>
-                <Ionicons name="chevron-forward" size={26} color={T.primario} />
+                <Ionicons name="chevron-forward" size={26} color={temaOscuro ? T.acento : T.primario} />
             </TouchableOpacity>
 
             {/* Mis Insignias */}
-            <View style={styles.card}>
+            <View style={cardDinamica}>
                 <View style={styles.cardHeaderBetween}>
-                    <Text style={styles.cardTitle}>Mis Insignias</Text>
+                    <Text style={[styles.cardTitle, { color: p.textoPrincipal }]}>Mis Insignias</Text>
                     <TouchableOpacity onPress={() => router.push('/estadisticas')}>
-                        <Text style={styles.linkText}>Ver todas</Text>
+                        <Text style={[styles.linkText, { color: temaOscuro ? T.acento : T.primario }]}>Ver todas</Text>
                     </TouchableOpacity>
                 </View>
 
@@ -391,10 +402,17 @@ export default function PerfilScreen() {
                         { emoji: '👑', titulo: 'Maestro', desbloqueada: usuario.ejerciciosCompletados >= 25, fondo: '#D1FAE5' },
                     ].map((ins) => (
                         <View key={ins.titulo} style={styles.badgeItem}>
-                            <View style={[styles.badgeCircle, { backgroundColor: ins.desbloqueada ? ins.fondo : '#E2E8F0' }]}>
+                            <View style={[
+                                styles.badgeCircle,
+                                { backgroundColor: ins.desbloqueada ? ins.fondo : (temaOscuro ? '#1E293B' : '#E2E8F0') }
+                            ]}>
                                 <Text style={[styles.badgeEmoji, !ins.desbloqueada && { opacity: 0.35 }]}>{ins.emoji}</Text>
                             </View>
-                            <Text style={[styles.badgeLabel, ins.desbloqueada && { color: '#0F172A', fontWeight: '800' }]}>
+                            <Text style={[
+                                styles.badgeLabel,
+                                { color: ins.desbloqueada ? p.textoPrincipal : p.textoSecundario },
+                                ins.desbloqueada && { fontWeight: '800' }
+                            ]}>
                                 {ins.titulo}
                             </Text>
                         </View>
@@ -408,64 +426,85 @@ export default function PerfilScreen() {
     const columnaDerecha = (
         <View style={{ gap: 18 }}>
             {/* Información Personal */}
-            <View style={styles.card}>
+            <View style={cardDinamica}>
                 <View style={styles.cardHeaderBetween}>
-                    <Text style={styles.cardTitle}>Información Personal</Text>
+                    <Text style={[styles.cardTitle, { color: p.textoPrincipal }]}>Información Personal</Text>
                     {editando && (
                         <TouchableOpacity onPress={() => setEditando(false)}>
-                            <Text style={{ color: '#DC2626', fontWeight: '800', fontSize: 16 }}>Cancelar</Text>
+                            <Text style={{ color: '#F87171', fontWeight: '800', fontSize: 16 }}>Cancelar</Text>
                         </TouchableOpacity>
                     )}
                 </View>
 
                 <View style={styles.inputGroup}>
-                    <Text style={styles.label}>Nombre completo</Text>
+                    <Text style={[styles.label, { color: p.textoSecundario }]}>Nombre completo</Text>
                     <TextInput
-                        style={[styles.input, !editando && styles.inputDisabled]}
+                        style={[
+                            styles.input,
+                            {
+                                backgroundColor: editando ? p.inputBg : p.inputDisabledBg,
+                                borderColor: editando ? p.inputBorder : p.boxBorder,
+                                color: p.textoPrincipal,
+                            }
+                        ]}
                         value={usuario.nombre}
                         onChangeText={(text) => setUsuario({ ...usuario, nombre: text })}
                         editable={editando}
                         placeholder="Tu nombre completo"
-                        placeholderTextColor="#64748B"
+                        placeholderTextColor={p.placeholder}
                     />
                 </View>
 
                 <View style={styles.inputGroup}>
-                    <Text style={styles.label}>Correo electrónico</Text>
+                    <Text style={[styles.label, { color: p.textoSecundario }]}>Correo electrónico</Text>
                     <TextInput
-                        style={[styles.input, !editando && styles.inputDisabled]}
+                        style={[
+                            styles.input,
+                            {
+                                backgroundColor: editando ? p.inputBg : p.inputDisabledBg,
+                                borderColor: editando ? p.inputBorder : p.boxBorder,
+                                color: p.textoPrincipal,
+                            }
+                        ]}
                         value={usuario.email}
                         onChangeText={(text) => setUsuario({ ...usuario, email: text })}
                         editable={editando}
                         keyboardType="email-address"
                         placeholder="tu@email.com"
-                        placeholderTextColor="#64748B"
+                        placeholderTextColor={p.placeholder}
                     />
                 </View>
 
                 <View style={styles.inputGroup}>
-                    <Text style={styles.label}>Peso Actual (kg)</Text>
+                    <Text style={[styles.label, { color: p.textoSecundario }]}>Peso Actual (kg)</Text>
                     <TextInput
-                        style={[styles.input, !editando && styles.inputDisabled]}
+                        style={[
+                            styles.input,
+                            {
+                                backgroundColor: editando ? p.inputBg : p.inputDisabledBg,
+                                borderColor: editando ? p.inputBorder : p.boxBorder,
+                                color: p.textoPrincipal,
+                            }
+                        ]}
                         value={usuario.peso.toString()}
                         onChangeText={(text) => setUsuario({ ...usuario, peso: text })}
                         editable={editando}
                         keyboardType="numeric"
                         placeholder="70.5"
-                        placeholderTextColor="#64748B"
+                        placeholderTextColor={p.placeholder}
                     />
                 </View>
             </View>
 
             {/* Ajustes de la App */}
-            <View style={styles.card}>
-                <Text style={[styles.cardTitle, { marginBottom: 14 }]}>Ajustes de la App</Text>
+            <View style={cardDinamica}>
+                <Text style={[styles.cardTitle, { color: p.textoPrincipal, marginBottom: 14 }]}>Ajustes de la App</Text>
 
-                <View style={styles.settingItem}>
-                    <View style={[styles.settingIcon, { backgroundColor: '#DBEAFE' }]}>
-                        <Ionicons name="notifications" size={24} color={T.primario} />
+                <View style={[styles.settingItem, { borderBottomColor: p.divisor }]}>
+                    <View style={[styles.settingIcon, { backgroundColor: p.iconBgBlue }]}>
+                        <Ionicons name="notifications" size={24} color={temaOscuro ? T.acento : T.primario} />
                     </View>
-                    <Text style={styles.settingText}>Notificaciones</Text>
+                    <Text style={[styles.settingText, { color: p.textoPrincipal }]}>Notificaciones</Text>
                     <Switch
                         value={notificaciones}
                         onValueChange={toggleNotificaciones}
@@ -474,26 +513,26 @@ export default function PerfilScreen() {
                     />
                 </View>
 
-                <View style={styles.settingItem}>
-                    <View style={[styles.settingIcon, { backgroundColor: '#F3E8FF' }]}>
-                        <Ionicons name="moon" size={24} color="#7E22CE" />
+                <View style={[styles.settingItem, { borderBottomColor: p.divisor }]}>
+                    <View style={[styles.settingIcon, { backgroundColor: p.iconBgPurple }]}>
+                        <Ionicons name="moon" size={24} color={temaOscuro ? '#D8B4FE' : '#7E22CE'} />
                     </View>
-                    <Text style={styles.settingText}>Tema Oscuro</Text>
+                    <Text style={[styles.settingText, { color: p.textoPrincipal }]}>Tema Oscuro</Text>
                     <Switch
                         value={temaOscuro}
                         onValueChange={toggleTemaOscuro}
                         trackColor={{ false: '#CBD5E1', true: '#D8B4FE' }}
-                        thumbColor={temaOscuro ? '#7E22CE' : '#F8FAFC'}
+                        thumbColor={temaOscuro ? '#9333EA' : '#F8FAFC'}
                     />
                 </View>
 
                 {/* Tamaño de letra */}
-                <View style={styles.bloqueTamano}>
+                <View style={[styles.bloqueTamano, { borderBottomColor: p.divisor }]}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 12 }}>
-                        <View style={[styles.settingIcon, { backgroundColor: '#DBEAFE' }]}>
-                            <Ionicons name="text" size={24} color={T.primario} />
+                        <View style={[styles.settingIcon, { backgroundColor: p.iconBgBlue }]}>
+                            <Ionicons name="text" size={24} color={temaOscuro ? T.acento : T.primario} />
                         </View>
-                        <Text style={styles.settingText}>Tamaño de letra</Text>
+                        <Text style={[styles.settingText, { color: p.textoPrincipal }]}>Tamaño de letra</Text>
                     </View>
                     <View style={styles.filaTamano} accessibilityRole="radiogroup" accessibilityLabel="Tamaño de letra">
                         {OPCIONES_TAMANO.map((o) => {
@@ -501,17 +540,21 @@ export default function PerfilScreen() {
                             return (
                                 <TouchableOpacity
                                     key={o.clave}
-                                    style={[styles.opcionTamano, elegido && styles.opcionTamanoActiva]}
+                                    style={[
+                                        styles.opcionTamano,
+                                        { backgroundColor: p.boxBg, borderColor: p.boxBorder },
+                                        elegido && styles.opcionTamanoActiva
+                                    ]}
                                     onPress={() => elegirTamano(o.clave)}
                                     accessibilityRole="radio"
                                     accessibilityState={{ checked: elegido }}
                                     aria-checked={elegido}
                                     accessibilityLabel={`Letra ${o.nombre.toLowerCase()}`}
                                 >
-                                    <Text style={{ fontSize: Math.round(18 * o.factor), fontWeight: '900', color: elegido ? '#FFFFFF' : '#0F172A' }}>
+                                    <Text style={{ fontSize: Math.round(18 * o.factor), fontWeight: '900', color: elegido ? '#FFFFFF' : p.textoPrincipal }}>
                                         Aa
                                     </Text>
-                                    <Text style={[styles.opcionTamanoTexto, { color: elegido ? '#FFFFFF' : '#1E293B' }]}>
+                                    <Text style={[styles.opcionTamanoTexto, { color: elegido ? '#FFFFFF' : p.textoSecundario }]}>
                                         {o.nombre}
                                     </Text>
                                 </TouchableOpacity>
@@ -525,31 +568,31 @@ export default function PerfilScreen() {
                     onPress={() => router.push('/recordatorios')}
                     activeOpacity={0.75}
                 >
-                    <View style={[styles.settingIcon, { backgroundColor: '#FEF3C7' }]}>
-                        <Ionicons name="alarm" size={24} color="#B45309" />
+                    <View style={[styles.settingIcon, { backgroundColor: p.iconBgAmber }]}>
+                        <Ionicons name="alarm" size={24} color={temaOscuro ? '#FBBF24' : '#B45309'} />
                     </View>
-                    <Text style={styles.settingText}>Recordatorios de ejercicio</Text>
-                    <Ionicons name="chevron-forward" size={24} color="#475569" />
+                    <Text style={[styles.settingText, { color: p.textoPrincipal }]}>Recordatorios de ejercicio</Text>
+                    <Ionicons name="chevron-forward" size={24} color={p.textoSecundario} />
                 </TouchableOpacity>
             </View>
 
             {/* Opciones avanzadas (plegadas): verificación en dos pasos */}
-            <View style={styles.card}>
+            <View style={cardDinamica}>
                 <TouchableOpacity
                     style={styles.cardHeaderBetween}
                     onPress={() => setVerAvanzadas(prev => !prev)}
                     activeOpacity={0.8}
                 >
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                        <Ionicons name="shield-half" size={24} color={T.primario} />
-                        <Text style={styles.cardTitle}>Seguridad avanzada</Text>
+                        <Ionicons name="shield-half" size={24} color={temaOscuro ? T.acento : T.primario} />
+                        <Text style={[styles.cardTitle, { color: p.textoPrincipal }]}>Seguridad avanzada</Text>
                     </View>
-                    <Ionicons name={verAvanzadas ? 'chevron-up' : 'chevron-down'} size={24} color="#334155" />
+                    <Ionicons name={verAvanzadas ? 'chevron-up' : 'chevron-down'} size={24} color={p.textoSecundario} />
                 </TouchableOpacity>
 
                 {verAvanzadas && (
                     <View style={{ marginTop: 12, gap: 12 }}>
-                        <Text style={styles.mfaDesc}>
+                        <Text style={[styles.mfaDesc, { color: p.textoSecundario }]}>
                             La verificación en dos pasos pide un código temporal desde una app autenticadora al iniciar sesión.
                         </Text>
                         {mfaEnabled ? (
@@ -664,42 +707,46 @@ export default function PerfilScreen() {
                 onRequestClose={() => setMfaModalVisible(false)}
             >
                 <View style={styles.modalOverlay}>
-                    <View style={styles.modalContent}>
+                    <View style={[styles.modalContent, { backgroundColor: p.modalBg, borderWidth: 1, borderColor: p.cardBorder }]}>
                         <View style={styles.cardHeaderBetween}>
-                            <Text style={styles.cardTitle}>Verificación en 2 pasos</Text>
+                            <Text style={[styles.cardTitle, { color: p.textoPrincipal }]}>Verificación en 2 pasos</Text>
                             <TouchableOpacity onPress={() => setMfaModalVisible(false)}>
-                                <Ionicons name="close-circle" size={30} color="#64748B" />
+                                <Ionicons name="close-circle" size={30} color={p.textoSecundario} />
                             </TouchableOpacity>
                         </View>
 
-                        <Text style={styles.mfaDesc}>
+                        <Text style={[styles.mfaDesc, { color: p.textoSecundario }]}>
                             1. Escanea este código QR con tu aplicación autenticadora (Google Authenticator o Authy):
                         </Text>
 
                         {mfaQrCode ? (
-                            <Image
-                                source={{ uri: mfaQrCode }}
-                                style={{ width: 190, height: 190, alignSelf: 'center', marginVertical: 12 }}
-                                resizeMode="contain"
-                            />
+                            <View style={{ backgroundColor: '#FFFFFF', padding: 12, borderRadius: 16, alignSelf: 'center', marginVertical: 12 }}>
+                                <Image
+                                    source={{ uri: mfaQrCode }}
+                                    style={{ width: 180, height: 180 }}
+                                    resizeMode="contain"
+                                />
+                            </View>
                         ) : null}
 
                         {mfaSecret ? (
-                            <Text style={styles.mfaSecretTxt}>Clave manual: {mfaSecret}</Text>
+                            <Text style={[styles.mfaSecretTxt, { backgroundColor: p.boxBg, color: p.textoPrincipal }]}>
+                                Clave manual: {mfaSecret}
+                            </Text>
                         ) : null}
 
-                        <Text style={[styles.mfaDesc, { marginTop: 10 }]}>
+                        <Text style={[styles.mfaDesc, { color: p.textoSecundario, marginTop: 10 }]}>
                             2. Escribe el código de 6 dígitos que aparece en tu app:
                         </Text>
 
                         <TextInput
-                            style={styles.mfaInput}
+                            style={[styles.mfaInput, { backgroundColor: p.inputBg, borderColor: p.inputBorder, color: p.textoPrincipal }]}
                             value={mfaTokenInput}
                             onChangeText={(txt) => setMfaTokenInput(txt.replace(/\D/g, '').slice(0, 6))}
                             keyboardType="numeric"
                             maxLength={6}
                             placeholder="000000"
-                            placeholderTextColor="#94A3B8"
+                            placeholderTextColor={p.placeholder}
                         />
 
                         <TouchableOpacity
@@ -789,7 +836,6 @@ const styles = StyleSheet.create({
         fontSize: 17,
         fontWeight: '800',
     },
-
     bannerOk: {
         flexDirection: 'row',
         alignItems: 'center',
@@ -822,10 +868,7 @@ const styles = StyleSheet.create({
         fontSize: 17,
         fontWeight: '800',
     },
-
-    // Tarjetas claras con alto contraste
     card: {
-        backgroundColor: '#EEF1F6',
         borderRadius: 22,
         padding: 22,
         ...Platform.select({
@@ -843,15 +886,11 @@ const styles = StyleSheet.create({
     cardTitle: {
         fontSize: 21,
         fontWeight: '900',
-        color: '#0F172A',
     },
     linkText: {
-        color: T.primario,
         fontWeight: '800',
         fontSize: 16,
     },
-
-    // Avatar y resumen
     avatarRow: {
         flexDirection: 'row',
         alignItems: 'center',
@@ -874,11 +913,9 @@ const styles = StyleSheet.create({
     avatarName: {
         fontSize: 23,
         fontWeight: '900',
-        color: '#0F172A',
     },
     avatarEmail: {
         fontSize: 16,
-        color: '#475569',
         fontWeight: '500',
         marginTop: 2,
     },
@@ -887,7 +924,6 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         gap: 6,
         alignSelf: 'flex-start',
-        backgroundColor: '#DBEAFE',
         paddingHorizontal: 12,
         paddingVertical: 4,
         borderRadius: 999,
@@ -896,15 +932,12 @@ const styles = StyleSheet.create({
     edadPillText: {
         fontSize: 14,
         fontWeight: '800',
-        color: T.primario,
     },
     statsRow: {
         flexDirection: 'row',
-        backgroundColor: '#FFFFFF',
         borderRadius: 16,
         paddingVertical: 14,
         borderWidth: 1,
-        borderColor: '#CBD5E1',
     },
     statItem: {
         flex: 1,
@@ -917,22 +950,16 @@ const styles = StyleSheet.create({
     statLabel: {
         fontSize: 15,
         fontWeight: '700',
-        color: '#475569',
         marginTop: 2,
     },
     statDivider: {
         width: 1,
-        backgroundColor: '#CBD5E1',
     },
-
-    // Botón destacado Privacidad y cuidadores
     botonDestacado: {
         flexDirection: 'row',
         alignItems: 'center',
         gap: 14,
-        backgroundColor: '#FFFFFF',
         borderWidth: 2,
-        borderColor: T.primario,
         borderRadius: 22,
         padding: 18,
         ...Platform.select({ web: { cursor: 'pointer' } as any }),
@@ -941,23 +968,18 @@ const styles = StyleSheet.create({
         width: 54,
         height: 54,
         borderRadius: 16,
-        backgroundColor: '#DBEAFE',
         justifyContent: 'center',
         alignItems: 'center',
     },
     botonDestacadoTitulo: {
         fontSize: 19,
         fontWeight: '900',
-        color: '#0F172A',
     },
     botonDestacadoTexto: {
         fontSize: 15,
-        color: '#334155',
         marginTop: 2,
         fontWeight: '500',
     },
-
-    // Insignias
     badgeItem: {
         alignItems: 'center',
         gap: 6,
@@ -976,44 +998,29 @@ const styles = StyleSheet.create({
     badgeLabel: {
         fontSize: 15,
         fontWeight: '600',
-        color: '#475569',
     },
-
-    // Inputs
     inputGroup: {
         marginBottom: 14,
     },
     label: {
         fontSize: 16,
         fontWeight: '800',
-        color: '#1E293B',
         marginBottom: 6,
     },
     input: {
-        backgroundColor: '#FFFFFF',
         borderWidth: 1.5,
-        borderColor: T.primario,
         borderRadius: 14,
         minHeight: 52,
         paddingHorizontal: 16,
         fontSize: 18,
         fontWeight: '700',
-        color: '#0F172A',
     },
-    inputDisabled: {
-        backgroundColor: '#E2E8F0',
-        borderColor: '#CBD5E1',
-        color: '#334155',
-    },
-
-    // Ajustes
     settingItem: {
         flexDirection: 'row',
         alignItems: 'center',
         gap: 12,
         paddingVertical: 14,
         borderBottomWidth: 1,
-        borderBottomColor: '#CBD5E1',
         ...Platform.select({ web: { cursor: 'pointer' } as any }),
     },
     settingIcon: {
@@ -1027,12 +1034,10 @@ const styles = StyleSheet.create({
         flex: 1,
         fontSize: 18,
         fontWeight: '800',
-        color: '#0F172A',
     },
     bloqueTamano: {
         paddingVertical: 14,
         borderBottomWidth: 1,
-        borderBottomColor: '#CBD5E1',
     },
     filaTamano: {
         flexDirection: 'row',
@@ -1045,8 +1050,6 @@ const styles = StyleSheet.create({
         paddingVertical: 12,
         borderRadius: 14,
         borderWidth: 2,
-        borderColor: '#CBD5E1',
-        backgroundColor: '#FFFFFF',
         gap: 4,
         ...Platform.select({ web: { cursor: 'pointer' } as any }),
     },
@@ -1058,34 +1061,26 @@ const styles = StyleSheet.create({
         fontSize: 15,
         fontWeight: '800',
     },
-
-    // Seguridad MFA
     mfaDesc: {
         fontSize: 16,
         lineHeight: 23,
-        color: '#334155',
         fontWeight: '500',
     },
     mfaSecretTxt: {
         fontSize: 15,
         fontWeight: '800',
-        color: '#1E293B',
         textAlign: 'center',
-        backgroundColor: '#F1F5F9',
         padding: 10,
         borderRadius: 10,
     },
     mfaInput: {
-        backgroundColor: '#F1F5F9',
         borderWidth: 2,
-        borderColor: T.primario,
         borderRadius: 14,
         minHeight: 56,
         fontSize: 26,
         fontWeight: '900',
         letterSpacing: 8,
         textAlign: 'center',
-        color: '#0F172A',
         marginVertical: 10,
     },
     mfaButton: {
@@ -1103,8 +1098,6 @@ const styles = StyleSheet.create({
         fontSize: 17,
         fontWeight: '800',
     },
-
-    // Cerrar sesión
     logoutButton: {
         flexDirection: 'row',
         alignItems: 'center',
@@ -1120,8 +1113,6 @@ const styles = StyleSheet.create({
         fontSize: 19,
         fontWeight: '800',
     },
-
-    // Modal
     modalOverlay: {
         flex: 1,
         backgroundColor: 'rgba(9, 19, 38, 0.78)',
@@ -1132,7 +1123,6 @@ const styles = StyleSheet.create({
     modalContent: {
         width: '100%',
         maxWidth: 460,
-        backgroundColor: '#FFFFFF',
         borderRadius: 24,
         padding: 24,
     },

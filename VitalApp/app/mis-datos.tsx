@@ -11,6 +11,7 @@ import { fetchSeguro } from '../utils/api';
 import { avisar, confirmar } from '../utils/dialogos';
 import { PantallaCompleta, Columna, Rejilla } from '../components/hero';
 import { T } from '../constants/tema';
+import { usePaletaVital } from '../hooks/usePaletaVital';
 
 interface Vinculo {
     id_vinculo: number;
@@ -30,6 +31,7 @@ const NOMBRE_NIVEL: Record<number, string> = {
 
 export default function MisDatosScreen() {
     const router = useRouter();
+    const { p, temaOscuro } = usePaletaVital();
     const [vinculos, setVinculos] = useState<Vinculo[]>([]);
     const [nivel, setNivel] = useState<number | null>(null);
     const [cargando, setCargando] = useState(true);
@@ -184,18 +186,19 @@ export default function MisDatosScreen() {
         );
     }
 
-    // Columna Izquierda: Nivel de valoración + Cuidadores vinculados
+    const cardDinamica = [styles.card, { backgroundColor: p.cardBg, borderWidth: 1, borderColor: p.cardBorder }];
+
     const columnaCuidadores = (
         <View style={{ gap: 18 }}>
             {/* Mi nivel */}
-            <View style={styles.card}>
+            <View style={cardDinamica}>
                 <View style={styles.cardHeaderRow}>
-                    <View style={styles.iconCircleBlue}>
-                        <Ionicons name="fitness" size={26} color={T.primario} />
+                    <View style={[styles.iconCircleBlue, { backgroundColor: p.iconBgBlue }]}>
+                        <Ionicons name="fitness" size={26} color={temaOscuro ? T.acento : T.primario} />
                     </View>
                     <View style={{ flex: 1 }}>
-                        <Text style={styles.cardTitle}>Mi nivel de ejercicio</Text>
-                        <Text style={styles.nivelBadgeTexto}>
+                        <Text style={[styles.cardTitle, { color: p.textoPrincipal }]}>Mi nivel de ejercicio</Text>
+                        <Text style={[styles.nivelBadgeTexto, { color: temaOscuro ? T.acento : T.primario }]}>
                             {nivel === null ? 'Aún no tienes valoración' : NOMBRE_NIVEL[nivel]}
                         </Text>
                     </View>
@@ -208,24 +211,24 @@ export default function MisDatosScreen() {
             </View>
 
             {/* Mis cuidadores */}
-            <View style={styles.card}>
+            <View style={cardDinamica}>
                 <View style={styles.cardHeaderRow}>
-                    <View style={styles.iconCircleBlue}>
-                        <Ionicons name="people" size={26} color={T.primario} />
+                    <View style={[styles.iconCircleBlue, { backgroundColor: p.iconBgBlue }]}>
+                        <Ionicons name="people" size={26} color={temaOscuro ? T.acento : T.primario} />
                     </View>
-                    <Text style={styles.cardTitle}>Mis cuidadores</Text>
+                    <Text style={[styles.cardTitle, { color: p.textoPrincipal }]}>Mis cuidadores</Text>
                 </View>
-                <Text style={styles.texto}>
+                <Text style={[styles.texto, { color: p.textoSecundario }]}>
                     Un familiar puede ver tus ejercicios y tu avance, pero no tus datos médicos ni cambiar nada. Tú decides quién y puedes quitarle el acceso cuando quieras.
                 </Text>
 
                 {invitacion ? (
-                    <View style={styles.cajaCodigo}>
-                        <Text style={styles.codigoInstruccion}>Dale este código a tu cuidador:</Text>
-                        <Text style={styles.codigo}>
+                    <View style={[styles.cajaCodigo, { backgroundColor: p.boxBg, borderColor: temaOscuro ? T.acento : T.primario }]}>
+                        <Text style={[styles.codigoInstruccion, { color: p.textoPrincipal }]}>Dale este código a tu cuidador:</Text>
+                        <Text style={[styles.codigo, { color: temaOscuro ? T.acento : T.primario }]}>
                             {invitacion.codigo.slice(0, 3)} {invitacion.codigo.slice(3)}
                         </Text>
-                        <Text style={styles.textoChico}>
+                        <Text style={[styles.textoChico, { color: p.textoSecundario }]}>
                             Sirve hasta el {new Date(invitacion.codigo_expira).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' })}
                         </Text>
                     </View>
@@ -237,7 +240,7 @@ export default function MisDatosScreen() {
                     <View key={v.id_vinculo} style={[styles.solicitud, styles.solicitudPendiente]}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                             <Ionicons name="alert-circle" size={24} color="#B45309" />
-                            <Text style={styles.solicitudTitulo}>
+                            <Text style={[styles.solicitudTitulo, { color: '#0F172A' }]}>
                                 {v.nombre_cuidador} ({v.email_cuidador}) quiere ver tu progreso.
                             </Text>
                         </View>
@@ -253,10 +256,10 @@ export default function MisDatosScreen() {
                 ))}
 
                 {autorizados.map(v => (
-                    <View key={v.id_vinculo} style={styles.solicitud}>
+                    <View key={v.id_vinculo} style={[styles.solicitud, { backgroundColor: p.boxBg, borderColor: p.boxBorder }]}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                            <Ionicons name="checkmark-circle" size={24} color="#047857" />
-                            <Text style={styles.solicitudTitulo}>
+                            <Ionicons name="checkmark-circle" size={24} color="#10B981" />
+                            <Text style={[styles.solicitudTitulo, { color: p.textoPrincipal }]}>
                                 {v.nombre_cuidador} puede ver tu progreso
                             </Text>
                         </View>
@@ -267,18 +270,17 @@ export default function MisDatosScreen() {
         </View>
     );
 
-    // Columna Derecha: Derechos sobre los datos + Eliminar cuenta
     const columnaDerechos = (
         <View style={{ gap: 18 }}>
             {/* Mis datos y consentimiento */}
-            <View style={styles.card}>
+            <View style={cardDinamica}>
                 <View style={styles.cardHeaderRow}>
-                    <View style={styles.iconCircleBlue}>
-                        <Ionicons name="shield-checkmark" size={26} color={T.primario} />
+                    <View style={[styles.iconCircleBlue, { backgroundColor: p.iconBgBlue }]}>
+                        <Ionicons name="shield-checkmark" size={26} color={temaOscuro ? T.acento : T.primario} />
                     </View>
-                    <Text style={styles.cardTitle}>Mis datos y permisos</Text>
+                    <Text style={[styles.cardTitle, { color: p.textoPrincipal }]}>Mis datos y permisos</Text>
                 </View>
-                <Text style={styles.texto}>
+                <Text style={[styles.texto, { color: p.textoSecundario }]}>
                     Puedes corregir tus datos en tu perfil, obtener una copia completa de tu información o retirar tu consentimiento.
                 </Text>
                 <Boton texto="Descargar mis datos" icono="download" onPress={descargarDatos} />
@@ -287,23 +289,26 @@ export default function MisDatosScreen() {
             </View>
 
             {/* Zona de peligro: Eliminar cuenta */}
-            <View style={[styles.card, styles.cardPeligro]}>
+            <View style={[styles.card, temaOscuro ? styles.cardPeligroOscura : styles.cardPeligro]}>
                 <View style={styles.cardHeaderRow}>
                     <View style={styles.iconCircleRed}>
                         <Ionicons name="warning" size={26} color="#B91C1C" />
                     </View>
-                    <Text style={[styles.cardTitle, { color: '#991B1B' }]}>Eliminar mi cuenta</Text>
+                    <Text style={[styles.cardTitle, { color: temaOscuro ? '#FCA5A5' : '#991B1B' }]}>
+                        Eliminar mi cuenta
+                    </Text>
                 </View>
-                <Text style={styles.texto}>
-                    Se borrará todo de forma permanente: perfil, valoraciones, ejercicios y cuidadores. Escribe <Text style={{ fontWeight: '900', color: '#991B1B' }}>ELIMINAR</Text> para confirmar.
+                <Text style={[styles.texto, { color: temaOscuro ? '#FECACA' : '#334155' }]}>
+                    Se borrará todo de forma permanente: perfil, valoraciones, ejercicios y cuidadores. Escribe{' '}
+                    <Text style={{ fontWeight: '900', color: temaOscuro ? '#FCA5A5' : '#991B1B' }}>ELIMINAR</Text> para confirmar.
                 </Text>
                 <TextInput
-                    style={styles.input}
+                    style={[styles.input, { backgroundColor: p.inputBg, color: p.textoPrincipal }]}
                     value={textoEliminar}
                     onChangeText={setTextoEliminar}
                     autoCapitalize="characters"
                     placeholder="Escribe ELIMINAR"
-                    placeholderTextColor="#64748B"
+                    placeholderTextColor={p.placeholder}
                 />
                 <Boton texto="Eliminar mi cuenta" icono="trash" color="#B91C1C" onPress={eliminarCuenta} />
             </View>
@@ -313,7 +318,7 @@ export default function MisDatosScreen() {
     return (
         <PantallaCompleta>
             <Columna>
-                {/* Cabecera integrada al estilo de Inicio */}
+                {/* Cabecera */}
                 <View style={styles.headerTop}>
                     <View style={styles.headerTitleGroup}>
                         <TouchableOpacity
@@ -342,185 +347,46 @@ export default function MisDatosScreen() {
 }
 
 const styles = StyleSheet.create({
-    centeredContainer: {
-        flex: 1,
-        justifyContent: 'center',
-        alignItems: 'center',
-        paddingVertical: 140,
-    },
-    loadingText: {
-        marginTop: 16,
-        fontSize: 20,
-        fontWeight: '700',
-        color: '#FFFFFF',
-    },
-    headerTop: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        marginBottom: 22,
-    },
-    headerTitleGroup: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 14,
-        flex: 1,
-    },
+    centeredContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingVertical: 140 },
+    loadingText: { marginTop: 16, fontSize: 20, fontWeight: '700', color: '#FFFFFF' },
+    headerTop: { flexDirection: 'row', alignItems: 'center', marginBottom: 22 },
+    headerTitleGroup: { flexDirection: 'row', alignItems: 'center', gap: 14, flex: 1 },
     backButton: {
-        width: 48,
-        height: 48,
-        borderRadius: 14,
-        backgroundColor: 'rgba(255, 255, 255, 0.12)',
-        borderWidth: 1,
-        borderColor: 'rgba(255, 255, 255, 0.2)',
-        justifyContent: 'center',
-        alignItems: 'center',
+        width: 48, height: 48, borderRadius: 14, backgroundColor: 'rgba(255, 255, 255, 0.12)',
+        borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.2)', justifyContent: 'center', alignItems: 'center',
         ...Platform.select({ web: { cursor: 'pointer' } as any }),
     },
-    headerTitle: {
-        fontSize: 32,
-        fontWeight: '900',
-        color: '#FFFFFF',
-    },
-    headerSubtitle: {
-        fontSize: 17,
-        color: '#D5DDF2',
-        marginTop: 2,
-        fontWeight: '500',
-        lineHeight: 24,
-    },
-
-    // Tarjetas claras con alto contraste
+    headerTitle: { fontSize: 32, fontWeight: '900', color: '#FFFFFF' },
+    headerSubtitle: { fontSize: 17, color: '#D5DDF2', marginTop: 2, fontWeight: '500', lineHeight: 24 },
     card: {
-        backgroundColor: '#EEF1F6',
-        borderRadius: 22,
-        padding: 22,
+        borderRadius: 22, padding: 22,
         ...Platform.select({
             web: { boxShadow: '0 6px 20px rgba(0, 0, 0, 0.22)' } as any,
             ios: { shadowColor: '#000', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.22, shadowRadius: 12 },
             android: { elevation: 5 },
         }),
     },
-    cardPeligro: {
-        backgroundColor: '#FEF2F2',
-        borderWidth: 2,
-        borderColor: '#FCA5A5',
-    },
-    cardHeaderRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 12,
-        marginBottom: 12,
-    },
-    iconCircleBlue: {
-        width: 48,
-        height: 48,
-        borderRadius: 14,
-        backgroundColor: '#DBEAFE',
-        justifyContent: 'center',
-        alignItems: 'center',
-    },
-    iconCircleRed: {
-        width: 48,
-        height: 48,
-        borderRadius: 14,
-        backgroundColor: '#FEE2E2',
-        justifyContent: 'center',
-        alignItems: 'center',
-    },
-    cardTitle: {
-        fontSize: 22,
-        fontWeight: '900',
-        color: '#0F172A',
-    },
-    nivelBadgeTexto: {
-        fontSize: 17,
-        fontWeight: '800',
-        color: T.primario,
-        marginTop: 2,
-    },
-    texto: {
-        fontSize: 17,
-        lineHeight: 25,
-        color: '#334155',
-        marginBottom: 16,
-        fontWeight: '500',
-    },
-    textoChico: {
-        fontSize: 15,
-        lineHeight: 22,
-        color: '#475569',
-        fontWeight: '600',
-        textAlign: 'center',
-    },
+    cardPeligro: { backgroundColor: '#FEF2F2', borderWidth: 2, borderColor: '#FCA5A5' },
+    cardPeligroOscura: { backgroundColor: '#2B131A', borderWidth: 2, borderColor: '#F87171' },
+    cardHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 12 },
+    iconCircleBlue: { width: 48, height: 48, borderRadius: 14, justifyContent: 'center', alignItems: 'center' },
+    iconCircleRed: { width: 48, height: 48, borderRadius: 14, backgroundColor: '#FEE2E2', justifyContent: 'center', alignItems: 'center' },
+    cardTitle: { fontSize: 22, fontWeight: '900' },
+    nivelBadgeTexto: { fontSize: 17, fontWeight: '800', marginTop: 2 },
+    texto: { fontSize: 17, lineHeight: 25, marginBottom: 16, fontWeight: '500' },
+    textoChico: { fontSize: 15, lineHeight: 22, fontWeight: '600', textAlign: 'center' },
     boton: {
-        flexDirection: 'row',
-        gap: 10,
-        borderRadius: 14,
-        minHeight: 56,
-        justifyContent: 'center',
-        alignItems: 'center',
-        paddingHorizontal: 16,
+        flexDirection: 'row', gap: 10, borderRadius: 14, minHeight: 56,
+        justifyContent: 'center', alignItems: 'center', paddingHorizontal: 16,
         ...Platform.select({ web: { cursor: 'pointer' } as any }),
     },
-    botonTexto: {
-        color: '#FFFFFF',
-        fontSize: 18,
-        fontWeight: '800',
-    },
-    cajaCodigo: {
-        backgroundColor: '#FFFFFF',
-        borderWidth: 2,
-        borderColor: T.primario,
-        borderRadius: 18,
-        padding: 18,
-        alignItems: 'center',
-        gap: 6,
-    },
-    codigoInstruccion: {
-        fontSize: 17,
-        fontWeight: '700',
-        color: '#1E293B',
-    },
-    codigo: {
-        fontSize: 42,
-        fontWeight: '900',
-        letterSpacing: 6,
-        color: T.primario,
-    },
-    solicitud: {
-        backgroundColor: '#FFFFFF',
-        borderWidth: 1.5,
-        borderColor: '#CBD5E1',
-        borderRadius: 16,
-        padding: 16,
-        marginTop: 14,
-        gap: 12,
-    },
-    solicitudPendiente: {
-        backgroundColor: '#FFFBEB',
-        borderColor: '#F59E0B',
-    },
-    solicitudTitulo: {
-        flex: 1,
-        fontSize: 17,
-        lineHeight: 24,
-        fontWeight: '800',
-        color: '#0F172A',
-    },
-    fila: {
-        flexDirection: 'row',
-        gap: 10,
-    },
-    input: {
-        backgroundColor: '#FFFFFF',
-        borderWidth: 2,
-        borderColor: '#FCA5A5',
-        borderRadius: 14,
-        minHeight: 56,
-        paddingHorizontal: 16,
-        fontSize: 19,
-        fontWeight: '800',
-        color: '#0F172A',
-        marginBottom: 14,
-    },
+    botonTexto: { color: '#FFFFFF', fontSize: 18, fontWeight: '800' },
+    cajaCodigo: { borderWidth: 2, borderRadius: 18, padding: 18, alignItems: 'center', gap: 6 },
+    codigoInstruccion: { fontSize: 17, fontWeight: '700' },
+    codigo: { fontSize: 42, fontWeight: '900', letterSpacing: 6 },
+    solicitud: { borderWidth: 1.5, borderRadius: 16, padding: 16, marginTop: 14, gap: 12 },
+    solicitudPendiente: { backgroundColor: '#FFFBEB', borderColor: '#F59E0B' },
+    solicitudTitulo: { flex: 1, fontSize: 17, lineHeight: 24, fontWeight: '800' },
+    fila: { flexDirection: 'row', gap: 10 },
+    input: { borderWidth: 2, borderColor: '#FCA5A5', borderRadius: 14, minHeight: 56, paddingHorizontal: 16, fontSize: 19, fontWeight: '800', marginBottom: 14 },
 });

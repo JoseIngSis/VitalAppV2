@@ -21,6 +21,7 @@ import MenuInferior from '../components/MenuInferior';
 import { getVideoIdForExercise } from '../constants/exercises';
 import { PantallaCompleta, Columna } from '../components/hero';
 import { T } from '../constants/tema';
+import { usePaletaVital } from '../hooks/usePaletaVital';
 
 interface Ejercicio {
     id: number;
@@ -37,6 +38,7 @@ interface Ejercicio {
 }
 
 export default function EjerciciosScreen() {
+    const { p, temaOscuro } = usePaletaVital();
     const [ejercicios, setEjercicios] = useState<Ejercicio[]>([]);
     const [filtrados, setFiltrados] = useState<Ejercicio[]>([]);
     const [busqueda, setBusqueda] = useState('');
@@ -180,7 +182,7 @@ export default function EjerciciosScreen() {
     const getExerciseAdvice = (ejercicio: Ejercicio) => evaluarEjercicio(ejercicio.categoria, userConditions);
 
     const getDificultadColor = (dificultad: string) => {
-        const c = colorIntensidad(dificultad, false);
+        const c = colorIntensidad(dificultad, temaOscuro);
         return { bg: c.fondo, text: c.texto };
     };
 
@@ -202,11 +204,11 @@ export default function EjerciciosScreen() {
     return (
         <PantallaCompleta menu={<MenuInferior />}>
             <Columna>
-                {/* Cabecera integrada al estilo de Inicio */}
+                {/* Cabecera */}
                 <View style={styles.headerTop}>
                     <View style={styles.headerTitleGroup}>
-                        <TouchableOpacity 
-                            onPress={() => router.push('/home')} 
+                        <TouchableOpacity
+                            onPress={() => router.push('/home')}
                             style={styles.backButton}
                             accessibilityRole="button"
                             accessibilityLabel="Volver al inicio"
@@ -228,19 +230,19 @@ export default function EjerciciosScreen() {
                 <View style={styles.conditionBanner}>
                     <Ionicons name="shield-checkmark-outline" size={22} color={T.acento} />
                     <Text style={styles.conditionBannerText}>
-                        {userConditions.length > 0 
-                            ? `Condiciones registradas: ${conditionSummary}` 
+                        {userConditions.length > 0
+                            ? `Condiciones registradas: ${conditionSummary}`
                             : 'Marca tus condiciones en «Mi salud» para ver recomendaciones y ejercicios no recomendados.'}
                     </Text>
                 </View>
-                
+
                 {/* Buscador */}
-                <View style={styles.searchContainer}>
-                    <Ionicons name="search" size={24} color="#475569" style={styles.searchIcon} />
+                <View style={[styles.searchContainer, { backgroundColor: p.inputBg, borderWidth: 1.5, borderColor: p.boxBorder }]}>
+                    <Ionicons name="search" size={24} color={p.textoSecundario} style={styles.searchIcon} />
                     <TextInput
-                        style={styles.searchInput}
+                        style={[styles.searchInput, { color: p.textoPrincipal }]}
                         placeholder="Buscar por nombre o categoría..."
-                        placeholderTextColor="#64748B"
+                        placeholderTextColor={p.placeholder}
                         value={busqueda}
                         onChangeText={setBusqueda}
                         clearButtonMode="while-editing"
@@ -296,7 +298,7 @@ export default function EjerciciosScreen() {
                     </TouchableOpacity>
                 </View>
 
-                {/* Contenido principal: Aviso / Vacío / Rejilla de Tarjetas */}
+                {/* Contenido principal */}
                 {avisoNivel ? (
                     <View style={styles.emptyContainer}>
                         <View style={styles.emptyIconCircle}>
@@ -333,7 +335,11 @@ export default function EjerciciosScreen() {
                             return (
                                 <TouchableOpacity
                                     key={ejercicio.id}
-                                    style={[styles.tarjetaEjercicio, estaBloqueado && styles.tarjetaBloqueada]}
+                                    style={[
+                                        styles.tarjetaEjercicio,
+                                        { backgroundColor: p.cardBg, borderWidth: 1, borderColor: p.cardBorder },
+                                        estaBloqueado && styles.tarjetaBloqueada
+                                    ]}
                                     onPress={() => verDetalle(ejercicio)}
                                     activeOpacity={estaBloqueado ? 1 : 0.92}
                                 >
@@ -372,18 +378,18 @@ export default function EjerciciosScreen() {
 
                                     <View style={[styles.cardContent, estaBloqueado && { opacity: 0.6 }]}>
                                         <View style={styles.tarjetaHeader}>
-                                            <View style={styles.tarjetaIconContainer}>
+                                            <View style={[styles.tarjetaIconContainer, { backgroundColor: p.iconBgBlue }]}>
                                                 <Ionicons
                                                     name={estaBloqueado ? 'lock-closed' : getCategoryIcon(ejercicio.categoria)}
                                                     size={26}
-                                                    color={estaBloqueado ? '#64748B' : T.primario}
+                                                    color={estaBloqueado ? p.textoSecundario : (temaOscuro ? T.acento : T.primario)}
                                                 />
                                             </View>
                                             <View style={styles.tarjetaInfo}>
-                                                <Text style={[styles.ejercicioNombre, estaBloqueado && { color: '#64748B' }]} numberOfLines={2}>
+                                                <Text style={[styles.ejercicioNombre, { color: p.textoPrincipal }]} numberOfLines={2}>
                                                     {ejercicio.nombre}
                                                 </Text>
-                                                <Text style={styles.ejercicioDescripcion} numberOfLines={2}>
+                                                <Text style={[styles.ejercicioDescripcion, { color: p.textoSecundario }]} numberOfLines={2}>
                                                     {ejercicio.descripcion}
                                                 </Text>
                                             </View>
@@ -397,7 +403,7 @@ export default function EjerciciosScreen() {
                                                 </Text>
                                             </View>
                                         )}
-                                        
+
                                         {!estaBloqueado && (() => {
                                             const { aviso, evitar } = getExerciseAdvice(ejercicio);
                                             if (!aviso) return null;
@@ -414,18 +420,18 @@ export default function EjerciciosScreen() {
                                             );
                                         })()}
 
-                                        <View style={styles.divider} />
+                                        <View style={[styles.divider, { backgroundColor: p.divisor }]} />
 
                                         <View style={styles.ejercicioFooter}>
-                                            <View style={styles.footerBadge}>
-                                                <Ionicons name="time-outline" size={20} color="#1E293B" />
-                                                <Text style={styles.footerText}>
+                                            <View style={[styles.footerBadge, { backgroundColor: p.boxBg, borderWidth: 1, borderColor: p.boxBorder }]}>
+                                                <Ionicons name="time-outline" size={20} color={p.textoPrincipal} />
+                                                <Text style={[styles.footerText, { color: p.textoPrincipal }]}>
                                                     {textoDuracion(ejercicio.duracion)}
                                                 </Text>
                                             </View>
-                                            <View style={[styles.footerBadge, { backgroundColor: estaBloqueado ? '#E2E8F0' : getDificultadColor(ejercicio.dificultad).bg }]}>
-                                                <Ionicons name="bar-chart-outline" size={20} color={estaBloqueado ? '#64748B' : getDificultadColor(ejercicio.dificultad).text} />
-                                                <Text style={[styles.dificultad, { color: estaBloqueado ? '#64748B' : getDificultadColor(ejercicio.dificultad).text }]}>
+                                            <View style={[styles.footerBadge, { backgroundColor: estaBloqueado ? p.boxBg : getDificultadColor(ejercicio.dificultad).bg }]}>
+                                                <Ionicons name="bar-chart-outline" size={20} color={estaBloqueado ? p.textoSecundario : getDificultadColor(ejercicio.dificultad).text} />
+                                                <Text style={[styles.dificultad, { color: estaBloqueado ? p.textoSecundario : getDificultadColor(ejercicio.dificultad).text }]}>
                                                     {textoIntensidad(ejercicio.dificultad)}
                                                 </Text>
                                             </View>
@@ -454,426 +460,109 @@ export default function EjerciciosScreen() {
 }
 
 const styles = StyleSheet.create({
-    centeredContainer: {
-        flex: 1,
-        justifyContent: 'center',
-        alignItems: 'center',
-        paddingVertical: 120,
-    },
-    loadingText: {
-        marginTop: 16,
-        fontSize: 20,
-        fontWeight: '700',
-        color: '#FFFFFF',
-    },
-    headerTop: {
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        rowGap: 12,
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        marginBottom: 18,
-    },
-    headerTitleGroup: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 14,
-    },
+    centeredContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingVertical: 120 },
+    loadingText: { marginTop: 16, fontSize: 20, fontWeight: '700', color: '#FFFFFF' },
+    headerTop: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 12, justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 },
+    headerTitleGroup: { flexDirection: 'row', alignItems: 'center', gap: 14 },
     backButton: {
-        width: 48,
-        height: 48,
-        borderRadius: 14,
-        backgroundColor: 'rgba(255, 255, 255, 0.12)',
-        borderWidth: 1,
-        borderColor: 'rgba(255, 255, 255, 0.2)',
-        justifyContent: 'center',
-        alignItems: 'center',
+        width: 48, height: 48, borderRadius: 14, backgroundColor: 'rgba(255, 255, 255, 0.12)',
+        borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.2)', justifyContent: 'center', alignItems: 'center',
         ...Platform.select({ web: { cursor: 'pointer' } as any }),
     },
-    headerTitle: {
-        fontSize: 32,
-        fontWeight: '900',
-        color: '#FFFFFF',
-    },
+    headerTitle: { fontSize: 32, fontWeight: '900', color: '#FFFFFF' },
     countBadge: {
-        backgroundColor: 'rgba(255, 255, 255, 0.12)',
-        borderWidth: 1,
-        borderColor: 'rgba(255, 255, 255, 0.2)',
-        paddingHorizontal: 18,
-        paddingVertical: 10,
-        borderRadius: 999,
+        backgroundColor: 'rgba(255, 255, 255, 0.12)', borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.2)',
+        paddingHorizontal: 18, paddingVertical: 10, borderRadius: 999,
     },
-    countText: {
-        color: T.acento,
-        fontSize: 16,
-        fontWeight: '800',
-    },
+    countText: { color: T.acento, fontSize: 16, fontWeight: '800' },
     conditionBanner: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 12,
-        paddingHorizontal: 18,
-        paddingVertical: 14,
-        borderRadius: 16,
-        backgroundColor: 'rgba(255, 255, 255, 0.10)',
-        borderWidth: 1,
-        borderColor: 'rgba(255, 255, 255, 0.18)',
-        marginBottom: 18,
+        flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 18, paddingVertical: 14,
+        borderRadius: 16, backgroundColor: 'rgba(255, 255, 255, 0.10)', borderWidth: 1,
+        borderColor: 'rgba(255, 255, 255, 0.18)', marginBottom: 18,
     },
-    conditionBannerText: {
-        flex: 1,
-        color: '#D5DDF2',
-        fontSize: 17,
-        fontWeight: '600',
-        lineHeight: 24,
-    },
-    searchContainer: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        backgroundColor: '#FFFFFF',
-        borderRadius: 16,
-        paddingHorizontal: 18,
-        height: 58,
-        marginBottom: 16,
-    },
-    searchIcon: {
-        marginRight: 12,
-    },
-    searchInput: {
-        flex: 1,
-        fontSize: 18,
-        color: '#0F172A',
-        fontWeight: '600',
-        height: '100%',
-    },
-    categoryScroll: {
-        marginBottom: 14,
-    },
-    categoryContent: {
-        gap: 10,
-        paddingVertical: 4,
-    },
+    conditionBannerText: { flex: 1, color: '#D5DDF2', fontSize: 17, fontWeight: '600', lineHeight: 24 },
+    searchContainer: { flexDirection: 'row', alignItems: 'center', borderRadius: 16, paddingHorizontal: 18, height: 58, marginBottom: 16 },
+    searchIcon: { marginRight: 12 },
+    searchInput: { flex: 1, fontSize: 18, fontWeight: '600', height: '100%' },
+    categoryScroll: { marginBottom: 14 },
+    categoryContent: { gap: 10, paddingVertical: 4 },
     categoryChip: {
-        paddingHorizontal: 18,
-        paddingVertical: 11,
-        borderRadius: 999,
-        backgroundColor: 'rgba(255, 255, 255, 0.12)',
-        borderWidth: 1,
-        borderColor: 'rgba(255, 255, 255, 0.2)',
-        minHeight: 46,
-        justifyContent: 'center',
+        paddingHorizontal: 18, paddingVertical: 11, borderRadius: 999, backgroundColor: 'rgba(255, 255, 255, 0.12)',
+        borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.2)', minHeight: 46, justifyContent: 'center',
         ...Platform.select({ web: { cursor: 'pointer' } as any }),
     },
-    categoryChipActive: {
-        backgroundColor: T.primario,
-        borderColor: T.primario,
-    },
-    categoryChipText: {
-        color: '#FFFFFF',
-        fontSize: 16,
-        fontWeight: '700',
-    },
-    categoryChipTextActive: {
-        color: '#FFFFFF',
-        fontWeight: '800',
-    },
-    recommendToggleRow: {
-        flexDirection: 'row',
-        justifyContent: 'flex-end',
-        marginBottom: 22,
-    },
+    categoryChipActive: { backgroundColor: T.primario, borderColor: T.primario },
+    categoryChipText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
+    categoryChipTextActive: { color: '#FFFFFF', fontWeight: '800' },
+    recommendToggleRow: { flexDirection: 'row', justifyContent: 'flex-end', marginBottom: 22 },
     recommendToggle: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 8,
-        borderRadius: 12,
-        borderWidth: 1.5,
-        borderColor: T.acento,
-        paddingHorizontal: 16,
-        paddingVertical: 10,
-        minHeight: 48,
-        backgroundColor: 'rgba(255, 255, 255, 0.10)',
+        flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 12, borderWidth: 1.5, borderColor: T.acento,
+        paddingHorizontal: 16, paddingVertical: 10, minHeight: 48, backgroundColor: 'rgba(255, 255, 255, 0.10)',
         ...Platform.select({ web: { cursor: 'pointer' } as any }),
     },
-    recommendToggleActive: {
-        backgroundColor: T.primario,
-        borderColor: T.primario,
-    },
-    recommendToggleText: {
-        color: '#FFFFFF',
-        fontSize: 16,
-        fontWeight: '700',
-    },
+    recommendToggleActive: { backgroundColor: T.primario, borderColor: T.primario },
+    recommendToggleText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
     emptyContainer: {
-        alignItems: 'center',
-        justifyContent: 'center',
-        paddingVertical: 64,
-        paddingHorizontal: 24,
-        backgroundColor: 'rgba(255, 255, 255, 0.08)',
-        borderRadius: 24,
-        borderWidth: 1,
-        borderColor: 'rgba(255, 255, 255, 0.15)',
+        alignItems: 'center', justifyContent: 'center', paddingVertical: 64, paddingHorizontal: 24,
+        backgroundColor: 'rgba(255, 255, 255, 0.08)', borderRadius: 24, borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.15)',
     },
     emptyIconCircle: {
-        width: 104,
-        height: 104,
-        borderRadius: 52,
-        backgroundColor: 'rgba(56, 189, 248, 0.15)',
-        justifyContent: 'center',
-        alignItems: 'center',
-        marginBottom: 20,
+        width: 104, height: 104, borderRadius: 52, backgroundColor: 'rgba(56, 189, 248, 0.15)',
+        justifyContent: 'center', alignItems: 'center', marginBottom: 20,
     },
-    emptyText: {
-        fontSize: 24,
-        fontWeight: '900',
-        color: '#FFFFFF',
-        marginBottom: 8,
-        textAlign: 'center',
-    },
-    emptySubtext: {
-        fontSize: 18,
-        color: '#D5DDF2',
-        textAlign: 'center',
-        lineHeight: 26,
-        maxWidth: 480,
-    },
+    emptyText: { fontSize: 24, fontWeight: '900', color: '#FFFFFF', marginBottom: 8, textAlign: 'center' },
+    emptySubtext: { fontSize: 18, color: '#D5DDF2', textAlign: 'center', lineHeight: 26, maxWidth: 480 },
     primaryButton: {
-        marginTop: 22,
-        backgroundColor: T.primario,
-        borderRadius: 14,
-        minHeight: 54,
-        paddingHorizontal: 28,
-        justifyContent: 'center',
+        marginTop: 22, backgroundColor: T.primario, borderRadius: 14, minHeight: 54, paddingHorizontal: 28, justifyContent: 'center',
         ...Platform.select({ web: { cursor: 'pointer' } as any }),
     },
-    primaryButtonText: {
-        color: '#FFFFFF',
-        fontSize: 18,
-        fontWeight: '800',
-    },
-    grid: {
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        gap: 18,
-    },
+    primaryButtonText: { color: '#FFFFFF', fontSize: 18, fontWeight: '800' },
+    grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 18 },
     tarjetaEjercicio: {
-        flexGrow: 1,
-        flexBasis: 300,
-        minWidth: 260,
-        backgroundColor: '#EEF1F6',
-        borderRadius: 22,
-        overflow: 'hidden',
+        flexGrow: 1, flexBasis: 300, minWidth: 260, borderRadius: 22, overflow: 'hidden',
         ...Platform.select({
             web: { cursor: 'pointer' } as any,
-            ios: {
-                shadowColor: '#000',
-                shadowOffset: { width: 0, height: 6 },
-                shadowOpacity: 0.25,
-                shadowRadius: 14,
-            },
+            ios: { shadowColor: '#000', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.25, shadowRadius: 14 },
             android: { elevation: 6 },
         }),
     },
-    tarjetaBloqueada: {
-        opacity: 0.85,
-    },
-    thumbnailContainer: {
-        width: '100%',
-        height: 180,
-        position: 'relative',
-        backgroundColor: '#0F172A',
-    },
-    thumbnailImage: {
-        width: '100%',
-        height: '100%',
-    },
-    playOverlay: {
-        ...StyleSheet.absoluteFillObject,
-        justifyContent: 'center',
-        alignItems: 'center',
-        backgroundColor: 'rgba(9, 19, 38, 0.30)',
-    },
-    playButton: {
-        width: 62,
-        height: 62,
-        borderRadius: 31,
-        backgroundColor: T.primario,
-        justifyContent: 'center',
-        alignItems: 'center',
-        paddingLeft: 4,
-    },
-    lockOverlay: {
-        ...StyleSheet.absoluteFillObject,
-        justifyContent: 'center',
-        alignItems: 'center',
-        backgroundColor: 'rgba(9, 19, 38, 0.55)',
-    },
-    lockCircle: {
-        width: 62,
-        height: 62,
-        borderRadius: 31,
-        backgroundColor: '#475569',
-        justifyContent: 'center',
-        alignItems: 'center',
-    },
+    tarjetaBloqueada: { opacity: 0.85 },
+    thumbnailContainer: { width: '100%', height: 180, position: 'relative', backgroundColor: '#0F172A' },
+    thumbnailImage: { width: '100%', height: '100%' },
+    playOverlay: { ...StyleSheet.absoluteFillObject, justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(9, 19, 38, 0.30)' },
+    playButton: { width: 62, height: 62, borderRadius: 31, backgroundColor: T.primario, justifyContent: 'center', alignItems: 'center', paddingLeft: 4 },
+    lockOverlay: { ...StyleSheet.absoluteFillObject, justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(9, 19, 38, 0.55)' },
+    lockCircle: { width: 62, height: 62, borderRadius: 31, backgroundColor: '#475569', justifyContent: 'center', alignItems: 'center' },
     durationBadge: {
-        position: 'absolute',
-        bottom: 12,
-        right: 12,
-        flexDirection: 'row',
-        alignItems: 'center',
-        backgroundColor: 'rgba(9, 19, 38, 0.85)',
-        paddingHorizontal: 10,
-        paddingVertical: 5,
-        borderRadius: 8,
-        gap: 5,
+        position: 'absolute', bottom: 12, right: 12, flexDirection: 'row', alignItems: 'center',
+        backgroundColor: 'rgba(9, 19, 38, 0.85)', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, gap: 5,
     },
-    durationBadgeText: {
-        color: '#FFFFFF',
-        fontSize: 15,
-        fontWeight: '700',
-    },
+    durationBadgeText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
     categoryBadge: {
-        position: 'absolute',
-        top: 12,
-        left: 12,
-        flexDirection: 'row',
-        alignItems: 'center',
-        backgroundColor: T.primario,
-        paddingHorizontal: 10,
-        paddingVertical: 5,
-        borderRadius: 8,
-        gap: 5,
+        position: 'absolute', top: 12, left: 12, flexDirection: 'row', alignItems: 'center',
+        backgroundColor: T.primario, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, gap: 5,
     },
-    categoryBadgeText: {
-        color: '#FFFFFF',
-        fontSize: 15,
-        fontWeight: '700',
-    },
-    cardContent: {
-        padding: 18,
-        flex: 1,
-    },
-    tarjetaHeader: {
-        flexDirection: 'row',
-        alignItems: 'flex-start',
-        gap: 12,
-        marginBottom: 12,
-    },
-    tarjetaIconContainer: {
-        width: 46,
-        height: 46,
-        borderRadius: 12,
-        backgroundColor: '#DBEAFE',
-        justifyContent: 'center',
-        alignItems: 'center',
-    },
-    tarjetaInfo: {
-        flex: 1,
-    },
-    ejercicioNombre: {
-        fontSize: 20,
-        fontWeight: '900',
-        color: '#0F172A',
-        marginBottom: 4,
-    },
-    ejercicioDescripcion: {
-        fontSize: 16,
-        lineHeight: 22,
-        color: '#334155',
-    },
+    categoryBadgeText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+    cardContent: { padding: 18, flex: 1 },
+    tarjetaHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginBottom: 12 },
+    tarjetaIconContainer: { width: 46, height: 46, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
+    tarjetaInfo: { flex: 1 },
+    ejercicioNombre: { fontSize: 20, fontWeight: '900', marginBottom: 4 },
+    ejercicioDescripcion: { fontSize: 16, lineHeight: 22 },
     lockedBanner: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 8,
-        backgroundColor: '#FEF9C3',
-        borderColor: '#FACC15',
-        borderWidth: 1,
-        borderRadius: 12,
-        padding: 10,
-        marginBottom: 12,
+        flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#FEF9C3', borderColor: '#FACC15',
+        borderWidth: 1, borderRadius: 12, padding: 10, marginBottom: 12,
     },
-    lockedBannerText: {
-        flex: 1,
-        fontSize: 15,
-        fontWeight: '700',
-        color: '#713F12',
-    },
-    warningBanner: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 8,
-        borderRadius: 12,
-        borderWidth: 1,
-        padding: 10,
-        marginBottom: 12,
-    },
-    warningText: {
-        flex: 1,
-        fontSize: 15,
-        lineHeight: 21,
-        color: '#991B1B',
-        fontWeight: '700',
-    },
-    divider: {
-        height: 1,
-        backgroundColor: '#CBD5E1',
-        marginVertical: 12,
-    },
-    ejercicioFooter: {
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        gap: 8,
-        marginBottom: 14,
-        marginTop: 'auto',
-    },
-    footerBadge: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 6,
-        backgroundColor: '#E2E8F0',
-        paddingHorizontal: 12,
-        paddingVertical: 6,
-        borderRadius: 10,
-    },
-    footerText: {
-        fontSize: 15,
-        fontWeight: '700',
-        color: '#1E293B',
-    },
-    dificultad: {
-        fontSize: 15,
-        fontWeight: '700',
-    },
-    verVideoBadge: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 8,
-        backgroundColor: T.primario,
-        borderRadius: 12,
-        paddingVertical: 13,
-        minHeight: 50,
-    },
-    verVideoText: {
-        color: '#FFFFFF',
-        fontSize: 16,
-        fontWeight: '800',
-        letterSpacing: 0.8,
-    },
-    bloqueadoBadge: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 8,
-        backgroundColor: '#64748B',
-        borderRadius: 12,
-        paddingVertical: 13,
-        minHeight: 50,
-    },
-    bloqueadoText: {
-        color: '#FFFFFF',
-        fontSize: 16,
-        fontWeight: '800',
-    },
+    lockedBannerText: { flex: 1, fontSize: 15, fontWeight: '700', color: '#713F12' },
+    warningBanner: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 12, borderWidth: 1, padding: 10, marginBottom: 12 },
+    warningText: { flex: 1, fontSize: 15, lineHeight: 21, color: '#991B1B', fontWeight: '700' },
+    divider: { height: 1, marginVertical: 12 },
+    ejercicioFooter: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 14, marginTop: 'auto' },
+    footerBadge: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10 },
+    footerText: { fontSize: 15, fontWeight: '700' },
+    dificultad: { fontSize: 15, fontWeight: '700' },
+    verVideoBadge: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: T.primario, borderRadius: 12, paddingVertical: 13, minHeight: 50 },
+    verVideoText: { color: '#FFFFFF', fontSize: 16, fontWeight: '800', letterSpacing: 0.8 },
+    bloqueadoBadge: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#64748B', borderRadius: 12, paddingVertical: 13, minHeight: 50 },
+    bloqueadoText: { color: '#FFFFFF', fontSize: 16, fontWeight: '800' },
 });
