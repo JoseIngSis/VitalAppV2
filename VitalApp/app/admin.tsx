@@ -10,6 +10,7 @@ import {
   StatusBar,
   StyleSheet,
   Platform,
+  useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -689,14 +690,22 @@ export default function AdminScreen() {
     },
   ];
 
-  // Columnas dinámicas en tarjetas según ancho real del contenedor
+const { width: anchoVentana } = useWindowDimensions();
   const gapGrid = esTelefono ? 12 : 16;
-  const columnas = anchoGrid >= 860 ? 3 : anchoGrid >= 540 ? 2 : 1;
+  const anchoDisponible =
+    anchoGrid > 0
+      ? anchoGrid
+      : Math.max(300, anchoVentana - (conSidebar ? 252 : 0) - (esTelefono ? 28 : 56));
+  const columnas =
+    anchoDisponible >= 1100 ? 4 : anchoDisponible >= 780 ? 3 : anchoDisponible >= 500 ? 2 : 1;
   const anchoTarjeta =
-    anchoGrid > 0 && columnas > 1
-      ? (anchoGrid - gapGrid * (columnas - 1)) / columnas
-      : '100%';
+    columnas === 1
+      ? '100%'
+      : Platform.OS === 'web'
+      ? `calc((100% - ${gapGrid * (columnas - 1)}px) / ${columnas})`
+      : Math.floor((anchoDisponible - gapGrid * (columnas - 1)) / columnas);
 
+      
   if (!autorizado) {
     return (
       <SafeAreaView style={[styles.safe, styles.authGate, { backgroundColor: t.fondoLienzo }]}>
@@ -2113,10 +2122,8 @@ const styles = StyleSheet.create({
   mainScroll: {
     flexGrow: 1,
   },
-  mainInner: {
+mainInner: {
     width: '100%',
-    maxWidth: 1320,
-    alignSelf: 'center',
     gap: 16,
   },
   heroRow: {
