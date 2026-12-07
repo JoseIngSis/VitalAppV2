@@ -1,19 +1,14 @@
-const mysql = require('mysql2/promise');
-require('dotenv').config();
+const { pool } = require('./db');
 
 async function test() {
   try {
-    const connection = await mysql.createConnection({
-      host: process.env.DB_HOST || 'localhost',
-      user: process.env.DB_USER || 'root',
-      password: process.env.DB_PASSWORD || '',
-      database: process.env.DB_NAME || 'vitalapp_db'
-    });
+    await pool.query('SELECT 1');
     console.log('✅ Connection successful');
-    await connection.end();
   } catch (error) {
     console.error('❌ Connection failed:');
     console.error(error);
+  } finally {
+    await pool.end();
   }
 }
 

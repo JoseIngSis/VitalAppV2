@@ -1,4 +1,8 @@
 node_modules/
 .env
+.env.*
+!.env.example
+*.sql
+*.log
 .DS_Store
 respaldos/

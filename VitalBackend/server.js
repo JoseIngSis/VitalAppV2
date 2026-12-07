@@ -86,17 +86,32 @@ app.use((req, res, next) => {
     res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(), camera=(), payment=()');
     next();
 });
-app.use(cors({
+const frontendUrl = (process.env.FRONTEND_URL || '').trim().replace(/\/+$/, '');
+const allowedOrigins = [
+    ...(frontendUrl ? [frontendUrl] : []),
+    ...(process.env.NODE_ENV !== 'production'
+        ? ['http://localhost:5173', 'http://localhost:3000']
+        : []),
+];
+
+const corsOptions = {
     origin: function (origin, callback) {
-        // Permitir cualquier origen (útil para Vercel o herramientas de desarrollo) temporalmente
-        callback(null, true);
+        // Permitir peticiones sin Origin (health checks, apps móviles nativas, curl)
+        if (!origin) return callback(null, true);
+        const cleanOrigin = origin.replace(/\/+$/, '');
+        if (allowedOrigins.includes(cleanOrigin)) {
+            return callback(null, true);
+        }
+        return callback(null, false);
     },
     credentials: true,  // Permite enviar/recibir cookies entre orígenes
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Accept', 'Authorization', 'X-Signature', 'X-CSRF-Token'],
-}));
+};
+
+app.use(cors(corsOptions));
 // Responder preflight OPTIONS globalmente (Express 5 / path-to-regexp v8)
-app.options('/{*path}', cors());
+app.options('/{*path}', cors(corsOptions));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser()); // Necesario para leer y escribir cookies
@@ -403,6 +418,10 @@ initDB();
 // ============================================
 app.get('/', (req, res) => {
     res.status(200).json({ message: "VitalApp API is online and running correctly" });
+});
+
+app.get('/health', (req, res) => {
+    res.status(200).json({ status: 'ok' });
 });
 
 app.get('/api/health', (req, res) => {
@@ -2243,13 +2262,15 @@ async function activarVideosBorradores() {
 // INICIAR SERVIDOR (HTTP)
 // ============================================
 app.listen(PORT, '0.0.0.0', async () => {
-    console.log(` Servidor HTTP corriendo en puerto ${PORT}`);
-    console.log(` Local:  http://localhost:${PORT}`);
-    console.log(` Red:    http://192.168.100.14:${PORT}`);
+    console.log(` Servidor HTTP corriendo en 0.0.0.0:${PORT}`);
+    if (process.env.NODE_ENV !== 'production') {
+        console.log(` Local:  http://localhost:${PORT}`);
+    }
+    console.log(` Health:         GET /health`);
     console.log(` Login:          POST /api/login`);
     console.log(` Registro:       POST /api/register`);
-    console.log(` Ejercicios:      GET /api/exercises`);
-    console.log(` Ejerc. usuario:  GET /api/exercises/user/:id`);
-    console.log(`  Registrar ej.:  POST /api/ejercicio-realizado`);
+    console.log(` Ejercicios:     GET /api/exercises`);
+    console.log(` Ejerc. usuario: GET /api/exercises/user/:id`);
+    console.log(` Registrar ej.:  POST /api/ejercicio-realizado`);
     await activarVideosBorradores();
 });
