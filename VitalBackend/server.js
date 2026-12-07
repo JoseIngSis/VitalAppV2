@@ -15,12 +15,9 @@ const jwt = require('jsonwebtoken');
 const nodemailer = require('nodemailer');
 const { pool, testConnection } = require('./db');
 
-const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID;
-const { OAuth2Client } = require('google-auth-library');
 const { encryptText, decryptText } = require('./utils/crypto');
 const { validarTamizaje, validarBerg, calcularNivel } = require('./utils/nivel');
 const { HORAS_VIGENCIA_CODIGO, generarCodigo, validarTransicion, puedeVerAdulto, calcularRacha } = require('./utils/cuidador');
-const googleClient = new OAuth2Client(GOOGLE_CLIENT_ID);
 const cookieParser = require('cookie-parser');
 
 const app = express();
@@ -34,32 +31,6 @@ const COOKIE_OPTIONS = {
     secure: process.env.NODE_ENV === 'production',
     sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'strict',
 };
-
-const GOOGLE_AUDIENCES = [
-    process.env.GOOGLE_CLIENT_ID,
-    process.env.GOOGLE_WEB_CLIENT_ID,
-    process.env.GOOGLE_ANDROID_CLIENT_ID,
-    process.env.GOOGLE_IOS_CLIENT_ID,
-].filter(Boolean);
-
-async function verificarGoogleIdToken(idToken) {
-    if (!GOOGLE_AUDIENCES.length) {
-        throw new Error('Google OAuth no está configurado en el servidor');
-    }
-
-    const ticket = await googleClient.verifyIdToken({
-        idToken,
-        audience: GOOGLE_AUDIENCES,
-    });
-    const payload = ticket.getPayload();
-    if (!payload?.email || payload.email_verified !== true) {
-        throw new Error('Google no confirmó el correo electrónico');
-    }
-    return {
-        email: payload.email.toLowerCase(),
-        nombre: payload.name || payload.given_name || 'Usuario Google',
-    };
-}
 
 function setSecureCookie(res, name, value, options = {}) {
     return res.cookie(name, value, { ...COOKIE_OPTIONS, ...options });
@@ -77,8 +48,6 @@ app.use(helmet({
         },
     },
     crossOriginResourcePolicy: { policy: "cross-origin" },
-    // Necesario para que el popup de Google OAuth pueda comunicarse con la ventana padre
-    crossOriginOpenerPolicy: false,
 }));
 
 // Set Permissions-Policy header
@@ -158,8 +127,7 @@ function sanitizeInput(value) {
 }
 
 // Middleware global: sanitiza automáticamente todos los campos del body
-// Excluye tokens externos (Google JWT, etc.) que NO deben modificarse
-const SKIP_SANITIZE_FIELDS = ['token', 'id_token', 'access_token', 'google_token', 'password', 'password_hash', 'mfa_secret'];
+const SKIP_SANITIZE_FIELDS = ['token', 'password', 'password_hash', 'mfa_secret'];
 
 // Los links no se escapan (convertir "/" en "&#x2F;" los rompe); en su lugar solo se aceptan
 // direcciones http(s) sin caracteres de HTML, lo que también bloquea "javascript:" y similares
@@ -193,7 +161,6 @@ const OPEN_HMAC_ROUTES = [
     '/login',
     '/register',
     '/mfa/verify-login',
-    '/auth/google',
     '/password/forgot',
     '/password/reset',
     '/csrf-token',
@@ -201,7 +168,6 @@ const OPEN_HMAC_ROUTES = [
     '/api/login',
     '/api/register',
     '/api/mfa/verify-login',
-    '/api/auth/google',
     '/api/password/forgot',
     '/api/password/reset',
     '/api/csrf-token',
@@ -303,7 +269,6 @@ const openRoutes = [
     '/api/health',
     '/api/login',
     '/api/register',
-    '/api/auth/google',
     '/api/password/forgot',
     '/api/password/reset',
     // Segundo paso del login: aún no hay sesión, pero exige el token temporal que entrega /api/login
@@ -492,68 +457,6 @@ app.post('/api/login', async (req, res) => {
 });
 
 // ============================================
-// OAUTH2 REAL (SSO Google)
-// ============================================
-app.post('/api/auth/google', async (req, res) => {
-    const { token } = req.body;
-    if (!token) {
-        return res.status(400).json({ success: false, message: 'Falta el token de Google' });
-    }
-
-    let googleProfile;
-    try {
-        googleProfile = await verificarGoogleIdToken(token);
-    } catch (error) {
-        console.error(' Error verificando token de Google:', error.message);
-        return res.status(401).json({ success: false, message: 'Token de Google inválido o expirado' });
-    }
-
-    const { email, nombre } = googleProfile;
-    try {
-        // Buscar si el usuario ya existe
-        const [rows] = await pool.query(
-            `SELECT id_usuario, nombre, email, TIMESTAMPDIFF(YEAR, fecha_nacimiento, CURDATE()) AS edad, rol, nivel_actividad,
-                    condiciones_medicas, restricciones, password_hash, mfa_enabled
-             FROM usuarios
-             WHERE email = ? AND cuenta_activa = 1`,
-            [email]
-        );
-
-        let usuario = rows[0];
-
-        if (!usuario) {
-            return res.json({ success: true, requiresProfile: true, user: { email, nombre } });
-        }
-
-        // Si la cuenta tiene verificación en dos pasos, Google no la omite
-        if (usuario.mfa_enabled) {
-            return res.json({ success: true, requiresMfa: true, mfaToken: firmarMfaPendiente(usuario.id_usuario) });
-        }
-
-        // Generar JWT propio y responder
-        const { password_hash: _, ...usuarioSinHash } = usuario;
-        const jwtToken = jwt.sign(
-            { id: usuarioSinHash.id_usuario, email: usuarioSinHash.email, rol: usuarioSinHash.rol },
-            JWT_SECRET,
-            { expiresIn: '7d' }
-        );
-
-        createSession(req, res, {
-            userId: usuarioSinHash.id_usuario,
-            email: usuarioSinHash.email,
-            rol: usuarioSinHash.rol
-        });
-
-        res.json({ success: true, user: usuarioSinHash, token: jwtToken, message: 'Autenticación con Google exitosa' });
-
-    } catch (error) {
-        console.error(' Error procesando el acceso con Google:', error.message);
-        res.status(500).json({ success: false, message: 'No se pudo completar el acceso con Google.' });
-    }
-});
-
-
-// ============================================
 // MFA (MULTI-FACTOR AUTHENTICATION)
 // ============================================
 
@@ -684,11 +587,11 @@ app.post('/api/mfa/disable', async (req, res) => {
 // ============================================
 app.post('/api/register', async (req, res) => {
     // 'edad' no se guarda: se calcula en las consultas a partir de fecha_nacimiento
-    const { nombre, email, password_hash, google_token, fecha_nacimiento, peso, altura, genero, telefono } = req.body;
+    const { nombre, email, password_hash, fecha_nacimiento, peso, altura, genero, telefono } = req.body;
     // Solo se puede elegir entre adulto mayor y cuidador; el rol admin no se asigna desde el registro
     const rol = req.body.rol === 'cuidador' ? 'cuidador' : 'usuario';
 
-    if (!nombre || !email || (!password_hash && !google_token) || !fecha_nacimiento || (rol === 'usuario' && !peso)) {
+    if (!nombre || !email || !password_hash || !fecha_nacimiento || (rol === 'usuario' && !peso)) {
         return res.status(400).json({
             success: false,
             message: 'Los campos nombre, email, contraseña y fecha de nacimiento son obligatorios (y el peso para adultos mayores)'
@@ -696,17 +599,6 @@ app.post('/api/register', async (req, res) => {
     }
 
     const correo = String(email).trim().toLowerCase();
-    if (google_token) {
-        try {
-            const googleProfile = await verificarGoogleIdToken(google_token);
-            if (googleProfile.email !== correo) {
-                return res.status(400).json({ success: false, message: 'El correo no coincide con la cuenta verificada de Google.' });
-            }
-        } catch (error) {
-            console.error(' Error verificando token de Google durante el registro:', error.message);
-            return res.status(401).json({ success: false, message: 'No se pudo verificar el correo de Google.' });
-        }
-    }
 
     try {
         // Verificar si el email ya existe
@@ -721,8 +613,7 @@ app.post('/api/register', async (req, res) => {
 
         // Hashear la contraseña con bcrypt antes de guardar ($2b$ compatible con Node.js)
         const salt = await bcrypt.genSalt(10);
-        const passwordToHash = google_token ? crypto.randomBytes(32).toString('hex') : password_hash;
-        const hashedPassword = await bcrypt.hash(passwordToHash, salt);
+        const hashedPassword = await bcrypt.hash(password_hash, salt);
 
         const [result] = await pool.query(
             `INSERT INTO usuarios
@@ -733,16 +624,6 @@ app.post('/api/register', async (req, res) => {
 
         setSecureCookie(res, 'userId', String(result.insertId));
         setSecureCookie(res, 'userRol', rol);
-        if (google_token) {
-            const [users] = await pool.query(
-                `SELECT id_usuario, nombre, email, TIMESTAMPDIFF(YEAR, fecha_nacimiento, CURDATE()) AS edad, rol
-                 FROM usuarios WHERE id_usuario = ?`,
-                [result.insertId]
-            );
-            const user = users[0];
-            const token = jwt.sign({ id: user.id_usuario, email: user.email, rol: user.rol }, JWT_SECRET, { expiresIn: '7d' });
-            return res.json({ success: true, user, token, message: 'Registro con Google exitoso' });
-        }
         res.json({ success: true, id: result.insertId, message: 'Registro exitoso' });
 
     } catch (error) {

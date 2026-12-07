@@ -25,7 +25,7 @@ RF02  Aviso de privacidad y consentimiento                  [CUMPLE]
 RF03  Inicio y cierre de sesion                             [CUMPLE]
   Usuario : Todos
   Pantalla: login.tsx (entrar); perfil.tsx y home.tsx (salir)
-  API     : POST /api/login, /api/auth/google, /api/mfa/*
+  API     : POST /api/login, /api/mfa/*
 
 RF04  Cuestionario de tamizaje                              [CUMPLE]
   Usuario : Adulto mayor

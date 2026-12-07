@@ -8,10 +8,6 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as WebBrowser from 'expo-web-browser';
-import * as Google from 'expo-auth-session/providers/google';
-
-WebBrowser.maybeCompleteAuthSession();
 
 // Inyectar CSS global para normalizar web
 if (Platform.OS === 'web' && typeof document !== 'undefined') {
@@ -318,7 +314,6 @@ export default function LoginScreen() {
     const [condicionesMedicas, setCondicionesMedicas] = useState('');
     const [restricciones, setRestricciones] = useState('');
     const [requiresMfa, setRequiresMfa] = useState(false);
-    const [googleToken, setGoogleToken] = useState<string | null>(null);
     const [mfaToken, setMfaToken] = useState('');
     // Token temporal (5 min) que entrega el backend tras la contraseña; se canjea con el código de la app autenticadora
     const [tempMfaToken, setTempMfaToken] = useState<string | null>(null);
@@ -336,29 +331,6 @@ export default function LoginScreen() {
             scrollViewRef.current?.scrollTo({ y: 0, animated: true });
         }
     };
-
-    // ── GOOGLE SSO HOOK ───────────────────────────────────────────────────────
-    const [request, response, promptAsync] = Google.useIdTokenAuthRequest({
-        clientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || '691441001085-m589115m0oplaunqp33l74jkpc6j3vf0.apps.googleusercontent.com',
-        webClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || '691441001085-m589115m0oplaunqp33l74jkpc6j3vf0.apps.googleusercontent.com',
-        androidClientId: process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID,
-        iosClientId: process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID,
-    });
-
-    useEffect(() => {
-        if (response?.type === 'success') {
-            // Google puede devolver el token en distintos campos según el flujo (web vs nativo)
-            const id_token = response.params?.id_token || (response.authentication as any)?.idToken;
-            if (id_token) {
-                handleRealGoogleOAuth(id_token);
-            } else {
-                avisar('No se pudo entrar con Google', 'Inténtalo de nuevo o entra con tu correo y contraseña.');
-            }
-        } else if (response?.type === 'error') {
-            console.log('[Google SSO] Error response:', JSON.stringify(response));
-            avisar('No se pudo entrar con Google', 'Inténtalo de nuevo o entra con tu correo y contraseña.');
-        }
-    }, [response]);
 
     // ── LOGIN ─────────────────────────────────────────────────────────────────
     const handleLogin = async () => {
@@ -434,13 +406,13 @@ export default function LoginScreen() {
     // ── REGISTRO ──────────────────────────────────────────────────────────────
     const handleRegister = async () => {
         const esCuidador = tipoCuenta === 'cuidador';
-        if (!nombre || !email || (!password && !googleToken) || !fechaNacimiento || (!esCuidador && !peso)) {
+        if (!nombre || !email || !password || !fechaNacimiento || (!esCuidador && !peso)) {
             avisar('Faltan datos', esCuidador
-                ? `Nombre, correo, ${googleToken ? '' : 'contraseña y '}fecha de nacimiento son obligatorios.`
-                : `Nombre, correo, ${googleToken ? '' : 'contraseña, '}fecha y peso son obligatorios.`);
+                ? 'Nombre, correo, contraseña y fecha de nacimiento son obligatorios.'
+                : 'Nombre, correo, contraseña, fecha y peso son obligatorios.');
             return;
         }
-        if (!googleToken && password.length < 8) {
+        if (password.length < 8) {
             avisar('Contraseña muy corta', 'Usa al menos 8 caracteres.');
             return;
         }
@@ -455,7 +427,7 @@ export default function LoginScreen() {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     // Los datos de salud no se envían aquí: se capturan después del consentimiento (RN01)
-                    nombre, email, ...(googleToken ? { google_token: googleToken } : { password_hash: password }),
+                    nombre, email, password_hash: password,
                     fecha_nacimiento: fechaNacimiento,
                     peso: peso ? parseFloat(peso) : null, altura: altura ? parseFloat(altura) : null,
                     genero, telefono: telefono || null, nivel_actividad: nivelActividad, rol: tipoCuenta,
@@ -463,20 +435,8 @@ export default function LoginScreen() {
             });
             const data = await res.json();
             if (data.success) {
-                if (googleToken && data.token && data.user) {
-                    await AsyncStorage.setItem('userId', data.user.id_usuario.toString());
-                    await AsyncStorage.setItem('userName', data.user.nombre || '');
-                    await AsyncStorage.setItem('userEmail', data.user.email || '');
-                    await AsyncStorage.setItem('userAge', (data.user.edad ?? '').toString());
-                    await AsyncStorage.setItem('userRol', data.user.rol || 'usuario');
-                    await AsyncStorage.setItem('jwtToken', data.token);
-                    setGoogleToken(null);
-                    router.replace(await rutaInicial(data.user.rol || 'usuario'));
-                    return;
-                }
                 avisar('¡Cuenta creada!', 'Ya puedes iniciar sesión.');
                 setIsRegistering(false);
-                setGoogleToken(null);
                 setNombre(''); setFechaNacimiento(''); setPeso(''); setAltura('');
                 setGenero('Otro'); setTelefono(''); setNivelActividad('sedentario');
                 setCondicionesMedicas(''); setRestricciones(''); setPassword(''); setEmail(''); setTipoCuenta('usuario');
@@ -488,50 +448,6 @@ export default function LoginScreen() {
         } finally {
             setCargando(false);
         }
-    };
-
-    // ── OAUTH2 (Google SSO REAL) ──────────────────────────────────────────────
-    const handleRealGoogleOAuth = async (idToken: string) => {
-        setCargando(true);
-        try {
-            const res = await fetchSeguro(`${API_URL}/auth/google`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ token: idToken }),
-            });
-            const data = await res.json();
-            if (data.success && data.requiresMfa) {
-                // La cuenta tiene verificación en dos pasos: Google no la omite
-                setRequiresMfa(true);
-                setTempMfaToken(data.mfaToken);
-            } else if (data.success && data.requiresProfile) {
-                setGoogleToken(idToken);
-                setEmail(data.user.email);
-                setNombre(data.user.nombre);
-                setPassword('');
-                setIsRegistering(true);
-                avisar('Completa tu perfil', 'Google verificó tu correo. Completa los datos de tu cuenta para continuar.');
-            } else if (data.success) {
-                const u = data.user;
-                await AsyncStorage.setItem('userId', u.id_usuario.toString());
-                await AsyncStorage.setItem('userName', u.nombre || '');
-                await AsyncStorage.setItem('userEmail', u.email || '');
-                await AsyncStorage.setItem('userAge', (u.edad ?? '').toString());
-                await AsyncStorage.setItem('userRol', u.rol || 'usuario');
-                if (data.token) await AsyncStorage.setItem('jwtToken', data.token);
-                router.replace(await rutaInicial(u.rol || 'usuario'));
-            } else {
-                avisar('No se pudo entrar con Google', data.message || 'Inténtalo de nuevo o entra con tu correo y contraseña.');
-            }
-        } catch (e: any) {
-            avisar('Error de conexión', e.message);
-        } finally {
-            setCargando(false);
-        }
-    };
-
-    const handleOAuthPress = () => {
-        promptAsync();
     };
 
     // ── PANTALLA ERROR ────────────────────────────────────────────────────────
@@ -704,22 +620,18 @@ export default function LoginScreen() {
                                 )}
 
                                 <Lab text="Usuario (correo)" />
-                                <Inp icon="person-outline" ph="tu@correo.com" val={email} set={setEmail} ac="none" kb="email-address" editable={!googleToken} />
+                                <Inp icon="person-outline" ph="tu@correo.com" val={email} set={setEmail} ac="none" kb="email-address" />
 
-                                {!googleToken && (
-                                    <>
-                                        <Lab text="Contraseña" />
-                                        <Inp
-                                            icon="lock-closed-outline"
-                                            ph="••••••••"
-                                            val={password}
-                                            set={setPassword}
-                                            secure={!showPass}
-                                            rIcon={showPass ? 'eye-off-outline' : 'eye-outline'}
-                                            rPress={() => setShowPass(v => !v)}
-                                        />
-                                    </>
-                                )}
+                                <Lab text="Contraseña" />
+                                <Inp
+                                    icon="lock-closed-outline"
+                                    ph="••••••••"
+                                    val={password}
+                                    set={setPassword}
+                                    secure={!showPass}
+                                    rIcon={showPass ? 'eye-off-outline' : 'eye-outline'}
+                                    rPress={() => setShowPass(v => !v)}
+                                />
 
                                 {/* Botón */}
                                 <TouchableOpacity
@@ -743,33 +655,10 @@ export default function LoginScreen() {
                                     </LinearGradient>
                                 </TouchableOpacity>
 
-                                {!isRegistering && !requiresMfa && (
-                                    <>
-                                        <TouchableOpacity
-                                            style={[st.btnOAuth, (!request || cargando) && { opacity: 0.6 }]}
-                                            onPress={handleOAuthPress}
-                                            disabled={!request || cargando}
-                                            activeOpacity={0.85}
-                                            accessibilityRole="button"
-                                        >
-                                            <Ionicons name="logo-google" size={20} color="#4285F4" style={{ marginRight: 10 }} />
-                                            <Text style={st.btnOAuthTxt}>Continuar con Google</Text>
-                                        </TouchableOpacity>
-                                        <TouchableOpacity
-                                            style={st.switchRow}
-                                            onPress={() => router.push('/recuperar-contrasena')}
-                                            activeOpacity={0.7}
-                                        >
-                                            <Text style={st.switchBold}>¿Olvidaste tu contraseña?</Text>
-                                        </TouchableOpacity>
-                                    </>
-                                )}
-
                                 <TouchableOpacity
                                     style={st.switchRow}
                                     onPress={() => {
                                         const siguiente = !isRegistering;
-                                        if (!siguiente && googleToken) setGoogleToken(null);
                                         setIsRegistering(siguiente);
                                         setTimeout(() => scrollRapido('arriba'), 50);
                                     }}
@@ -1049,25 +938,6 @@ const st = StyleSheet.create({
         color: 'rgba(150,180,255,0.4)',
         marginHorizontal: 12,
         fontWeight: '600'
-    },
-    btnOAuth: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: '#FFFFFF',
-        height: isWeb ? 48 : 54,
-        borderRadius: 14,
-        marginBottom: 16,
-        ...Platform.select({
-            ios: { shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.2, shadowRadius: 8 },
-            android: { elevation: 4 },
-            web: { boxShadow: '0 4px 12px rgba(0,0,0,0.15)', cursor: 'pointer' as any },
-        }),
-    },
-    btnOAuthTxt: {
-        fontSize: isWeb ? 18 : 18,
-        fontWeight: '700',
-        color: '#333333'
     },
     fabScroll: {
         position: 'absolute',
